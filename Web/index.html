@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a0f1c" media="(prefers-color-scheme: dark)">
+  <title>FileShare — передача файлов</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%234f46e5'/%3E%3Cpath d='M32 46V18m0 0L21 29m11-11 11 11' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      color-scheme: light dark;
+
+      --bg: #f4f6fb;
+      --glow-a: rgba(99, 102, 241, .16);
+      --glow-b: rgba(14, 165, 233, .11);
+      --surface: rgba(255, 255, 255, .84);
+      --surface-solid: #ffffff;
+      --surface-hover: #f6f8ff;
+      --border: rgba(15, 23, 42, .08);
+      --border-strong: rgba(15, 23, 42, .14);
+      --text: #0f172a;
+      --text-soft: #475569;
+      --muted: #64748b;
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --accent-ink: #4338ca;
+      --accent-ring: rgba(79, 70, 229, .32);
+      --accent-soft: rgba(79, 70, 229, .09);
+      --chip-bg: rgba(255, 255, 255, .72);
+      --chip-border: rgba(15, 23, 42, .08);
+      --hint-bg: rgba(255, 255, 255, .48);
+      --shadow: 0 24px 60px -26px rgba(30, 41, 59, .32), 0 2px 8px rgba(15, 23, 42, .04);
+      --status-bg: rgba(22, 163, 74, .1);
+      --status-fg: #15803d;
+      --status-dot: #22c55e;
+      --footer: #64748b;
+      --danger-bg: #fef2f2;
+      --danger-fg: #b91c1c;
+
+      --tone-folder-bg: #fff3d6;
+      --tone-folder-fg: #c2740a;
+      --tone-file-bg: #eef2f7;
+      --tone-file-fg: #52627a;
+      --tone-doc-bg: #e8f1ff;
+      --tone-doc-fg: #2563eb;
+      --tone-image-bg: #e5f8ee;
+      --tone-image-fg: #15803d;
+      --tone-video-bg: #ffe9f0;
+      --tone-video-fg: #db2777;
+      --tone-audio-bg: #fff0e4;
+      --tone-audio-fg: #ea580c;
+      --tone-archive-bg: #f0eaff;
+      --tone-archive-fg: #7c3aed;
+      --tone-sheet-bg: #e2f6f1;
+      --tone-sheet-fg: #0f766e;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0a0f1c;
+        --glow-a: rgba(99, 102, 241, .24);
+        --glow-b: rgba(14, 165, 233, .12);
+        --surface: rgba(17, 25, 43, .8);
+        --surface-solid: #121b2e;
+        --surface-hover: rgba(99, 102, 241, .09);
+        --border: rgba(148, 163, 184, .14);
+        --border-strong: rgba(148, 163, 184, .24);
+        --text: #f1f5f9;
+        --text-soft: #cbd5e1;
+        --muted: #94a3b8;
+        --accent: #5b5bf0;
+        --accent-hover: #6d6df7;
+        --accent-ink: #a5b4fc;
+        --accent-ring: rgba(129, 140, 248, .45);
+        --accent-soft: rgba(99, 102, 241, .18);
+        --chip-bg: rgba(15, 23, 42, .6);
+        --chip-border: rgba(148, 163, 184, .16);
+        --hint-bg: rgba(17, 25, 43, .46);
+        --shadow: 0 30px 70px -30px rgba(0, 0, 0, .85), 0 2px 8px rgba(0, 0, 0, .25);
+        --status-bg: rgba(34, 197, 94, .12);
+        --status-fg: #86efac;
+        --status-dot: #4ade80;
+        --footer: #7d8ca5;
+        --danger-bg: rgba(239, 68, 68, .12);
+        --danger-fg: #fca5a5;
+
+        --tone-folder-bg: rgba(245, 158, 11, .16);
+        --tone-folder-fg: #fbbf24;
+        --tone-file-bg: rgba(148, 163, 184, .14);
+        --tone-file-fg: #a8b6ca;
+        --tone-doc-bg: rgba(59, 130, 246, .16);
+        --tone-doc-fg: #93c5fd;
+        --tone-image-bg: rgba(34, 197, 94, .15);
+        --tone-image-fg: #86efac;
+        --tone-video-bg: rgba(236, 72, 153, .16);
+        --tone-video-fg: #f9a8d4;
+        --tone-audio-bg: rgba(249, 115, 22, .16);
+        --tone-audio-fg: #fdba74;
+        --tone-archive-bg: rgba(139, 92, 246, .18);
+        --tone-archive-fg: #c4b5fd;
+        --tone-sheet-bg: rgba(20, 184, 166, .15);
+        --tone-sheet-fg: #5eead4;
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    html { -webkit-text-size-adjust: 100%; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.5;
+      color: var(--text);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(900px 520px at 8% -8%, var(--glow-a), transparent 62%),
+        radial-gradient(820px 500px at 100% 0%, var(--glow-b), transparent 58%);
+      background-attachment: fixed;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    .page {
+      width: min(100% - 40px, 940px);
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: 28px 0 26px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Шапка */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: clamp(36px, 6vw, 62px);
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      border-radius: 13px;
+      color: #fff;
+      background: linear-gradient(135deg, #6366f1 0%, #4338ca 100%);
+      box-shadow: 0 10px 22px -10px rgba(79, 70, 229, .75);
+    }
+
+    .brand-mark svg { width: 22px; height: 22px; }
+
+    .brand-name {
+      display: block;
+      font-size: 17px;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -.015em;
+    }
+
+    .brand-tagline {
+      display: block;
+      margin-top: 1px;
+      font-size: 12px;
+      line-height: 1.3;
+      color: var(--muted);
+    }
+
+    .host-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      max-width: 100%;
+      padding: 8px 13px;
+      border: 1px solid var(--chip-border);
+      border-radius: 999px;
+      background: var(--chip-bg);
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.35;
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+    }
+
+    .host-chip svg { width: 16px; height: 16px; flex: none; }
+    .host-chip strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+
+    /* Первый экран */
+    main { flex: 1; }
+
+    .hero { max-width: 720px; margin-bottom: 28px; }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      margin-bottom: 18px;
+      padding: 6px 13px 6px 11px;
+      border-radius: 999px;
+      background: var(--status-bg);
+      color: var(--status-fg);
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      flex: none;
+      border-radius: 50%;
+      background: var(--status-dot);
+      box-shadow: 0 0 0 4px rgba(34, 197, 94, .18);
+    }
+
+    .hero h1 {
+      margin: 0 0 14px;
+      font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      font-size: clamp(34px, 5.4vw, 52px);
+      font-weight: 750;
+      line-height: 1.06;
+      letter-spacing: -.035em;
+      text-wrap: balance;
+    }
+
+    .lead {
+      max-width: 630px;
+      margin: 0;
+      color: var(--text-soft);
+      font-size: clamp(15px, 1.7vw, 17px);
+      line-height: 1.62;
+    }
+
+    /* Панель со списком */
+    .panel {
+      margin-bottom: 22px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      backdrop-filter: blur(18px) saturate(140%);
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 20px 22px 14px;
+    }
+
+    .panel-title {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .panel-head h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 650;
+      letter-spacing: -.01em;
+    }
+
+    .count {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.45;
+      white-space: nowrap;
+    }
+
+    .ghost-btn {
+      width: 38px;
+      height: 38px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 11px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+    }
+
+    .ghost-btn:hover {
+      border-color: var(--border);
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+
+    .ghost-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .ghost-btn:disabled { cursor: default; opacity: .7; }
+    .ghost-btn svg { width: 18px; height: 18px; }
+    .ghost-btn.is-loading svg { animation: spin .9s linear infinite; }
+
+    .file-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      margin: 0;
+      padding: 0 8px 8px;
+      list-style: none;
+    }
+
+    .file-item {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 14px;
+      border-radius: 16px;
+      animation: item-in .36s cubic-bezier(.2, .7, .2, 1) both;
+      animation-delay: calc(var(--index, 0) * 35ms);
+      transition: background-color .16s ease;
+    }
+
+    .file-item:hover { background: var(--surface-hover); }
+
+    .item-icon {
+      width: 46px;
+      height: 46px;
+      display: grid;
+      place-items: center;
+      border-radius: 14px;
+      background: var(--tone-bg);
+      color: var(--tone-fg);
+    }
+
+    .item-icon svg { width: 23px; height: 23px; }
+
+    .tone-folder { --tone-bg: var(--tone-folder-bg); --tone-fg: var(--tone-folder-fg); }
+    .tone-file { --tone-bg: var(--tone-file-bg); --tone-fg: var(--tone-file-fg); }
+    .tone-doc { --tone-bg: var(--tone-doc-bg); --tone-fg: var(--tone-doc-fg); }
+    .tone-image { --tone-bg: var(--tone-image-bg); --tone-fg: var(--tone-image-fg); }
+    .tone-video { --tone-bg: var(--tone-video-bg); --tone-fg: var(--tone-video-fg); }
+    .tone-audio { --tone-bg: var(--tone-audio-bg); --tone-fg: var(--tone-audio-fg); }
+    .tone-archive { --tone-bg: var(--tone-archive-bg); --tone-fg: var(--tone-archive-fg); }
+    .tone-sheet { --tone-bg: var(--tone-sheet-bg); --tone-fg: var(--tone-sheet-fg); }
+
+    .item-main { min-width: 0; }
+
+    .item-name {
+      margin: 0;
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      font-size: 15.5px;
+      font-weight: 600;
+      line-height: 1.35;
+      letter-spacing: -.005em;
+      overflow-wrap: anywhere;
+    }
+
+    .item-meta {
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .download {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 0 17px;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      text-decoration: none;
+      box-shadow: 0 9px 18px -11px var(--accent);
+      transition: background-color .15s ease, transform .15s ease, box-shadow .15s ease;
+    }
+
+    .download svg { width: 17px; height: 17px; flex: none; }
+
+    .download:hover {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+      box-shadow: 0 13px 22px -11px var(--accent);
+    }
+
+    .download:active { transform: translateY(0); }
+    .download:focus-visible { outline: 3px solid var(--accent-ring); outline-offset: 2px; }
+
+    /* Состояния: загрузка, пусто, ошибка */
+    .state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 42px 24px 48px;
+      color: var(--muted);
+      font-size: 14px;
+      text-align: center;
+    }
+
+    .state-row { display: inline-flex; align-items: center; gap: 11px; }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      flex: none;
+      border: 2px solid var(--border-strong);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+
+    .state-icon {
+      width: 54px;
+      height: 54px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 2px;
+      border-radius: 17px;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .state-icon svg { width: 25px; height: 25px; }
+    .state.is-error .state-icon { background: var(--danger-bg); color: var(--danger-fg); }
+    .state strong { color: var(--text); font-size: 15px; font-weight: 650; }
+    .state p { max-width: 400px; margin: 0; line-height: 1.55; }
+
+    .secondary-btn {
+      min-height: 40px;
+      margin-top: 6px;
+      padding: 0 17px;
+      border: 1px solid var(--border-strong);
+      border-radius: 11px;
+      background: var(--surface-solid);
+      color: var(--text);
+      font: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color .15s ease, border-color .15s ease;
+    }
+
+    .secondary-btn:hover { background: var(--surface-hover); }
+    .secondary-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    /* Подсказки */
+    .hints {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+
+    .hint {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 16px 18px;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: var(--hint-bg);
+    }
+
+    .hint-icon {
+      width: 36px;
+      height: 36px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      border-radius: 11px;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .hint-icon svg { width: 18px; height: 18px; }
+    .hint strong { display: block; margin-bottom: 2px; font-size: 13.5px; font-weight: 650; }
+    .hint p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+
+    .footer {
+      margin-top: auto;
+      padding-top: 8px;
+      color: var(--footer);
+      font-size: 12.5px;
+      line-height: 1.5;
+      text-align: center;
+      text-wrap: balance;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @keyframes item-in {
+      from { opacity: 0; transform: translateY(7px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 620px) {
+      .page { width: min(100% - 28px, 940px); padding-top: 20px; }
+
+      .topbar { margin-bottom: 34px; }
+      .hero { margin-bottom: 22px; }
+      .panel { border-radius: 20px; }
+      .panel-head { padding: 16px 16px 10px; }
+      .file-list { padding: 0 6px 6px; }
+
+      .file-item {
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 12px;
+        padding: 12px 10px;
+      }
+
+      .file-item .download {
+        grid-column: 1 / -1;
+        width: 100%;
+        margin-top: 2px;
+      }
+
+      .hints { grid-template-columns: 1fr; }
+      .state { padding: 36px 18px 42px; }
+    }
+
+    @media (max-width: 380px) {
+      .brand-tagline { display: none; }
+      .host-chip { font-size: 12px; }
+      .file-item { gap: 10px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-delay: 0ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 15.5V4m0 0L7.5 8.5M12 4l4.5 4.5"/>
+            <path d="M4.5 15.5v2.2a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.2"/>
+          </svg>
+        </div>
+        <div>
+          <span class="brand-name">FileShare</span>
+          <span class="brand-tagline">Передача файлов по локальной сети</span>
+        </div>
+      </div>
+
+      <div class="host-chip" id="hostChip" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4.5" width="18" height="12" rx="2.5"/>
+          <path d="M8.5 20h7M12 16.5V20"/>
+        </svg>
+        <span>Сервер:&nbsp;<strong id="hostName"></strong></span>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="status"><span class="status-dot" aria-hidden="true"></span>Сервер запущен</div>
+        <h1>Файлы готовы к передаче</h1>
+        <p class="lead">Выберите файл или папку и нажмите «Скачать». Папка придёт одним ZIP-архивом. Устанавливать что-либо на этом компьютере не нужно.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="filesTitle">
+        <div class="panel-head">
+          <div class="panel-title">
+            <h2 id="filesTitle">Доступные файлы</h2>
+            <span class="count" id="count" hidden></span>
+          </div>
+          <button type="button" class="ghost-btn" id="refreshBtn" title="Обновить список" aria-label="Обновить список">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/>
+              <path d="M4 4v4h4"/>
+              <path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/>
+              <path d="M20 20v-4h-4"/>
+            </svg>
+          </button>
+        </div>
+
+        <div id="content" aria-live="polite" aria-busy="true">
+          <div class="state" role="status">
+            <div class="state-row"><span class="spinner" aria-hidden="true"></span><span>Загружаем список файлов…</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="hints" aria-label="Подсказки">
+        <div class="hint">
+          <div class="hint-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3.5" y="4.5" width="17" height="5" rx="1.5"/>
+              <path d="M5 9.5v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/>
+              <path d="M10 13h4"/>
+            </svg>
+          </div>
+          <div>
+            <strong>Папки — одним ZIP</strong>
+            <p>Архив собирается на лету, поэтому скачивание начинается сразу.</p>
+          </div>
+        </div>
+        <div class="hint">
+          <div class="hint-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/>
+              <path d="M3.5 9h17"/>
+              <path d="M7 6.75h.01M10 6.75h.01"/>
+            </svg>
+          </div>
+          <div>
+            <strong>Ничего не нужно ставить</strong>
+            <p>На компьютере, куда передаются файлы, достаточно обычного браузера.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">FileShareServer работает, пока открыто окно на компьютере-отправителе</footer>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const content = document.getElementById('content');
+      const countBadge = document.getElementById('count');
+      const hostChip = document.getElementById('hostChip');
+      const hostName = document.getElementById('hostName');
+      const refreshBtn = document.getElementById('refreshBtn');
+
+      const svg = (body) =>
+        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+
+      const ICONS = {
+        folder: svg('<path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.1c.7 0 1.3.3 1.8.8l1.2 1.2H18a2.5 2.5 0 0 1 2.5 2.5v7.5A2.5 2.5 0 0 1 18 19.5H6a2.5 2.5 0 0 1-2.5-2.5v-9.5Z"/><path d="M3.5 10.5h17"/>'),
+        file: svg('<path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8L14 3.5Z"/><path d="M14 3.5V8h4.5"/>'),
+        doc: svg('<path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8L14 3.5Z"/><path d="M14 3.5V8h4.5"/><path d="M8.5 12.5h7M8.5 16h5"/>'),
+        image: svg('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.5"/><path d="m4 16.5 4.5-4 3.5 3 2.5-2.2 5.5 4.7"/>'),
+        video: svg('<rect x="3" y="6" width="12.5" height="12" rx="2.5"/><path d="m15.5 10.8 5-2.8v8l-5-2.8"/>'),
+        audio: svg('<path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>'),
+        archive: svg('<rect x="3.5" y="4.5" width="17" height="5" rx="1.5"/><path d="M5 9.5v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/><path d="M10 13h4"/>'),
+        sheet: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10M15 9.5v10"/>'),
+        download: svg('<path d="M12 3.5V15m0 0 4.2-4.2M12 15l-4.2-4.2"/><path d="M4.5 16.5v1.8a2.2 2.2 0 0 0 2.2 2.2h10.6a2.2 2.2 0 0 0 2.2-2.2v-1.8"/>'),
+        alert: svg('<path d="M10.3 4.2 2.9 17a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4.5"/><path d="M12 17h.01"/>'),
+        inbox: svg('<path d="M4 13.5 6.2 5.8A2 2 0 0 1 8.1 4.5h7.8a2 2 0 0 1 1.9 1.3L20 13.5"/><path d="M4 13.5h4.2l1 2.2h5.6l1-2.2H20v3.8a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 17.3v-3.8Z"/>')
+      };
+
+      const EXTENSIONS = {
+        image: new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'heic', 'heif', 'avif', 'tif', 'tiff', 'ico']),
+        video: new Set(['mp4', 'mkv', 'avi', 'mov', 'wmv', 'webm', 'm4v', 'mpg', 'mpeg', 'ts', 'mts', '3gp']),
+        audio: new Set(['mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a', 'wma', 'opus', 'aiff']),
+        archive: new Set(['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'iso', 'cab']),
+        doc: new Set(['pdf', 'doc', 'docx', 'rtf', 'odt', 'txt', 'md', 'epub', 'fb2', 'ppt', 'pptx', 'odp', 'log']),
+        sheet: new Set(['xls', 'xlsx', 'csv', 'ods', 'numbers'])
+      };
+
+      let isLoading = false;
+
+      function categoryFor(item) {
+        if (item.kind === 'folder') {
+          return 'folder';
+        }
+
+        const name = String(item.name || '');
+        const dot = name.lastIndexOf('.');
+        if (dot <= 0 || dot === name.length - 1) {
+          return 'file';
+        }
+
+        const extension = name.slice(dot + 1).toLowerCase();
+        for (const [category, extensions] of Object.entries(EXTENSIONS)) {
+          if (extensions.has(extension)) {
+            return category;
+          }
+        }
+
+        return 'file';
+      }
+
+      function pluralize(count, one, few, many) {
+        const mod10 = count % 10;
+        const mod100 = count % 100;
+        if (mod10 === 1 && mod100 !== 11) return one;
+        if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+        return many;
+      }
+
+      function formatSize(bytes) {
+        if (typeof bytes !== 'number' || !isFinite(bytes) || bytes < 0) {
+          return 'размер неизвестен';
+        }
+
+        if (bytes === 0) {
+          return '0 Б';
+        }
+
+        const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+        const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+        const value = bytes / Math.pow(1024, index);
+        const digits = index === 0 ? 0 : value >= 100 ? 0 : value >= 10 ? 1 : 2;
+
+        return value.toLocaleString('ru-RU', { maximumFractionDigits: digits }) + ' ' + units[index];
+      }
+
+      function showLoading() {
+        const wrap = document.createElement('div');
+        wrap.className = 'state';
+        wrap.setAttribute('role', 'status');
+
+        const row = document.createElement('div');
+        row.className = 'state-row';
+
+        const spinner = document.createElement('span');
+        spinner.className = 'spinner';
+        spinner.setAttribute('aria-hidden', 'true');
+
+        const text = document.createElement('span');
+        text.textContent = 'Загружаем список файлов…';
+
+        row.append(spinner, text);
+        wrap.append(row);
+        content.replaceChildren(wrap);
+      }
+
+      function showMessage(options) {
+        const wrap = document.createElement('div');
+        wrap.className = 'state' + (options.error ? ' is-error' : '');
+
+        const icon = document.createElement('div');
+        icon.className = 'state-icon';
+        icon.innerHTML = ICONS[options.icon] || ICONS.inbox;
+
+        const title = document.createElement('strong');
+        title.textContent = options.title;
+
+        const text = document.createElement('p');
+        text.textContent = options.text;
+
+        wrap.append(icon, title, text);
+
+        if (options.actionLabel && options.onAction) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'secondary-btn';
+          button.textContent = options.actionLabel;
+          button.addEventListener('click', options.onAction);
+          wrap.append(button);
+        }
+
+        content.replaceChildren(wrap);
+      }
+
+      function showEmpty() {
+        showMessage({
+          icon: 'inbox',
+          title: 'Пока ничего нет',
+          text: 'Общий доступ не настроен или файлы были удалены с компьютера-отправителя.'
+        });
+      }
+
+      function showError() {
+        showMessage({
+          error: true,
+          icon: 'alert',
+          title: 'Не удалось загрузить список',
+          text: 'Проверьте, что сервер ещё запущен, и попробуйте ещё раз.',
+          actionLabel: 'Повторить',
+          onAction: load
+        });
+      }
+
+      function createFileItem(item, index) {
+        const category = categoryFor(item);
+        const isFolder = item.kind === 'folder';
+
+        const row = document.createElement('li');
+        row.className = 'file-item';
+        row.style.setProperty('--index', String(index));
+
+        const icon = document.createElement('div');
+        icon.className = 'item-icon tone-' + category;
+        icon.setAttribute('aria-hidden', 'true');
+        icon.innerHTML = ICONS[category] || ICONS.file;
+
+        const main = document.createElement('div');
+        main.className = 'item-main';
+
+        const name = document.createElement('h3');
+        name.className = 'item-name';
+        name.textContent = item.name;
+        name.title = item.name;
+
+        const meta = document.createElement('p');
+        meta.className = 'item-meta';
+        meta.textContent = isFolder ? 'Папка · ZIP-архив' : 'Файл · ' + formatSize(item.size);
+
+        main.append(name, meta);
+
+        const link = document.createElement('a');
+        link.className = 'download';
+        link.href = '/download/' + encodeURIComponent(String(item.id));
+        link.setAttribute('download', '');
+        link.setAttribute('aria-label', 'Скачать ' + item.name + (isFolder ? ' (ZIP)' : ''));
+        link.innerHTML = ICONS.download + '<span>' + (isFolder ? 'Скачать ZIP' : 'Скачать') + '</span>';
+
+        row.append(icon, main, link);
+        return row;
+      }
+
+      function render(data) {
+        const items = Array.isArray(data.items) ? data.items : [];
+
+        if (data.hostName) {
+          hostName.textContent = data.hostName;
+          hostChip.hidden = false;
+          document.title = 'FileShare — ' + data.hostName;
+        }
+
+        countBadge.textContent = items.length + ' ' + pluralize(items.length, 'элемент', 'элемента', 'элементов');
+        countBadge.hidden = false;
+
+        if (items.length === 0) {
+          showEmpty();
+          return;
+        }
+
+        const list = document.createElement('ul');
+        list.className = 'file-list';
+        items.forEach((item, index) => list.append(createFileItem(item, index)));
+        content.replaceChildren(list);
+      }
+
+      async function load() {
+        if (isLoading) {
+          return;
+        }
+
+        isLoading = true;
+        refreshBtn.classList.add('is-loading');
+        refreshBtn.disabled = true;
+        content.setAttribute('aria-busy', 'true');
+        showLoading();
+
+        try {
+          const response = await fetch('/api/info', {
+            cache: 'no-store',
+            headers: { 'Accept': 'application/json' }
+          });
+
+          if (!response.ok) {
+            throw new Error('HTTP ' + response.status);
+          }
+
+          render(await response.json());
+        } catch (error) {
+          console.error('Не удалось загрузить список файлов:', error);
+          countBadge.hidden = true;
+          showError();
+        } finally {
+          isLoading = false;
+          refreshBtn.classList.remove('is-loading');
+          refreshBtn.disabled = false;
+          content.setAttribute('aria-busy', 'false');
+        }
+      }
+
+      refreshBtn.addEventListener('click', load);
+      load();
+    })();
+  </script>
+</body>
+</html>

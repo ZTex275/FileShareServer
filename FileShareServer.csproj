@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>FileShareServer</RootNamespace>
+    <AssemblyName>FileShareServer</AssemblyName>
+    <Version>1.0.0</Version>
+    <Product>FileShareServer</Product>
+    <Description>Простая передача файлов и папок по локальной сети через браузер.</Description>
+    <!-- Приложение запускается только через Kestrel; IIS и статические веб-ресурсы не используются. -->
+    <PublishIISAssets>false</PublishIISAssets>
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Веб-интерфейс вшит в exe, чтобы опубликованный сервер был одним файлом. -->
+    <EmbeddedResource Include="Web\index.html" LogicalName="FileShareServer.Web.index.html" />
+  </ItemGroup>
+
+</Project>
