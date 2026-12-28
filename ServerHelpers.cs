@@ -10,6 +10,18 @@ public static class ServerHelpers
 {
     public sealed record LanEndpoint(string Url, string Adapter, int Priority);
 
+    public sealed record SiteLink(string Label, string Url, bool Local);
+
+    /// <summary>Ссылки на страницу скачивания: сетевые адреса для получателей и localhost для этого ПК.</summary>
+    public static IReadOnlyList<SiteLink> GetSiteLinks(int port)
+    {
+        var links = GetLanEndpoints(port)
+            .Select(endpoint => new SiteLink(endpoint.Adapter, endpoint.Url, Local: false))
+            .ToList();
+        links.Add(new SiteLink("На этом компьютере", $"http://localhost:{port}/", Local: true));
+        return links;
+    }
+
     public static IReadOnlyList<LanEndpoint> GetLanEndpoints(int port)
     {
         var found = new List<(string Ip, string Adapter)>();
@@ -88,6 +100,31 @@ public static class ServerHelpers
         {
             return null;
         }
+    }
+
+    public static string FormatBytes(long bytes)
+    {
+        if (bytes < 0)
+        {
+            return "0 Б";
+        }
+
+        if (bytes < 1024)
+        {
+            return $"{bytes} Б";
+        }
+
+        string[] units = ["КБ", "МБ", "ГБ", "ТБ"];
+        double value = bytes;
+        var unitIndex = -1;
+        while (value >= 1024 && unitIndex < units.Length - 1)
+        {
+            value /= 1024;
+            unitIndex++;
+        }
+
+        var digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
+        return $"{value.ToString("F" + digits, System.Globalization.CultureInfo.CurrentCulture)} {units[unitIndex]}";
     }
 
     /// <summary>Заголовок Content-Disposition с ASCII-запасным именем и UTF-8 именем по RFC 5987.</summary>

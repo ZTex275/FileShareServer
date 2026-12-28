@@ -410,6 +410,119 @@
     .download:active { transform: translateY(0); }
     .download:focus-visible { outline: 3px solid var(--accent-ring); outline-offset: 2px; }
 
+    /* Загрузка файлов из браузера */
+    .upload-body { padding: 0 22px 20px; }
+
+    .dropzone {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      padding: 18px 20px;
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 18px;
+      background: var(--hint-bg);
+      cursor: pointer;
+      transition: border-color .15s ease, background-color .15s ease;
+    }
+
+    .dropzone:hover,
+    .dropzone.is-dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .dropzone-icon {
+      width: 46px;
+      height: 46px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      border-radius: 14px;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .dropzone-icon svg { width: 23px; height: 23px; }
+    .dropzone-text { min-width: 0; flex: 1 1 200px; }
+    .dropzone-text strong { display: block; font-size: 14.5px; font-weight: 650; }
+    .dropzone-text span { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; }
+
+    .upload-btn {
+      border: 0;
+      cursor: pointer;
+      font-family: inherit;
+      margin-left: auto;
+    }
+
+    .upload-note {
+      margin: 10px 2px 0;
+      color: var(--muted);
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    .upload-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 14px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .upload-item {
+      padding: 11px 14px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--hint-bg);
+    }
+
+    .upload-item-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .upload-item-name {
+      min-width: 0;
+      font-size: 13.5px;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
+    .upload-item-status {
+      max-width: 65%;
+      color: var(--muted);
+      font-size: 12.5px;
+      text-align: right;
+      overflow-wrap: anywhere;
+    }
+
+    .upload-item.is-done .upload-item-status { color: var(--status-fg); font-weight: 600; }
+    .upload-item.is-error .upload-item-status { color: var(--danger-fg); font-weight: 600; }
+
+    .upload-bar {
+      height: 5px;
+      margin-top: 8px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: var(--border);
+    }
+
+    .upload-bar-fill {
+      display: block;
+      width: 0;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--accent);
+      transition: width .12s linear;
+    }
+
+    .upload-item.is-done .upload-bar-fill { background: var(--status-dot); }
+    .upload-item.is-error .upload-bar-fill { background: var(--danger-fg); }
+
     /* Состояния: загрузка, пусто, ошибка */
     .state {
       display: flex;
@@ -542,6 +655,9 @@
 
       .hints { grid-template-columns: 1fr; }
       .state { padding: 36px 18px 42px; }
+      .upload-body { padding: 0 16px 16px; }
+      .dropzone { padding: 16px; }
+      .upload-btn { width: 100%; margin-left: 0; }
     }
 
     @media (max-width: 380px) {
@@ -589,7 +705,7 @@
       <section class="hero">
         <div class="status"><span class="status-dot" aria-hidden="true"></span>Сервер запущен</div>
         <h1>Файлы готовы к передаче</h1>
-        <p class="lead">Выберите файл или папку и нажмите «Скачать». Папка придёт одним ZIP-архивом. Устанавливать что-либо на этом компьютере не нужно.</p>
+        <p class="lead">Скачайте нужный файл или отправьте свой — загрузить файлы на этот компьютер можно прямо из браузера. Папка придёт одним ZIP-архивом, а устанавливать что-либо не нужно.</p>
       </section>
 
       <section class="panel" aria-labelledby="filesTitle">
@@ -612,6 +728,39 @@
           <div class="state" role="status">
             <div class="state-row"><span class="spinner" aria-hidden="true"></span><span>Загружаем список файлов…</span></div>
           </div>
+        </div>
+      </section>
+
+      <section class="panel upload-panel" aria-labelledby="uploadTitle">
+        <div class="panel-head">
+          <div class="panel-title">
+            <h2 id="uploadTitle">Отправить файлы на этот компьютер</h2>
+            <span class="count" id="uploadCount" hidden></span>
+          </div>
+        </div>
+        <div class="upload-body">
+          <div class="dropzone" id="dropzone">
+            <input type="file" id="fileInput" multiple hidden>
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 16V4m0 0 4.2 4.2M12 4 7.8 8.2"/>
+                <path d="M4.5 16.5v1.8a2.2 2.2 0 0 0 2.2 2.2h10.6a2.2 2.2 0 0 0 2.2-2.2v-1.8"/>
+              </svg>
+            </div>
+            <div class="dropzone-text">
+              <strong>Перетащите файлы сюда</strong>
+              <span>или выберите один или несколько файлов на этом компьютере</span>
+            </div>
+            <button type="button" class="download upload-btn" id="chooseBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 16V4m0 0 4.2 4.2M12 4 7.8 8.2"/>
+                <path d="M4.5 16.5v1.8a2.2 2.2 0 0 0 2.2 2.2h10.6a2.2 2.2 0 0 0 2.2-2.2v-1.8"/>
+              </svg>
+              <span>Выбрать файлы</span>
+            </button>
+          </div>
+          <p class="upload-note">Файлы сохранятся на компьютере, где запущен сервер. Существующие файлы не перезаписываются — при совпадении имени добавится номер.</p>
+          <ul class="upload-list" id="uploadList" aria-live="polite" hidden></ul>
         </div>
       </section>
 
@@ -638,14 +787,14 @@
             </svg>
           </div>
           <div>
-            <strong>Ничего не нужно ставить</strong>
-            <p>На компьютере, куда передаются файлы, достаточно обычного браузера.</p>
+            <strong>Обмен в обе стороны</strong>
+            <p>Файлы можно скачивать и загружать обратно прямо из браузера — устанавливать ничего не нужно.</p>
           </div>
         </div>
       </section>
     </main>
 
-    <footer class="footer">FileShareServer работает, пока открыто окно на компьютере-отправителе</footer>
+    <footer class="footer">FileShareServer работает, пока открыто окно на компьютере, где запущен сервер</footer>
   </div>
 
   <script>
@@ -657,6 +806,11 @@
       const hostChip = document.getElementById('hostChip');
       const hostName = document.getElementById('hostName');
       const refreshBtn = document.getElementById('refreshBtn');
+      const uploadList = document.getElementById('uploadList');
+      const uploadCount = document.getElementById('uploadCount');
+      const dropzone = document.getElementById('dropzone');
+      const fileInput = document.getElementById('fileInput');
+      const chooseBtn = document.getElementById('chooseBtn');
 
       const svg = (body) =>
         `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
@@ -893,6 +1047,197 @@
           content.setAttribute('aria-busy', 'false');
         }
       }
+
+      const uploadQueue = [];
+      let uploadActive = false;
+      let uploadDone = 0;
+      let uploadFailed = 0;
+
+      function updateUploadCount() {
+        const total = uploadList.children.length;
+        uploadCount.hidden = total === 0;
+        if (total === 0) {
+          return;
+        }
+
+        const label = total + ' ' + pluralize(total, 'файл', 'файла', 'файлов');
+        if (uploadFailed > 0) {
+          uploadCount.textContent = label + ' · ошибок: ' + uploadFailed;
+        } else if (uploadDone === total) {
+          uploadCount.textContent = label + ' · готово';
+        } else {
+          uploadCount.textContent = label;
+        }
+      }
+
+      function enqueueFiles(fileList) {
+        const files = Array.from(fileList || []);
+        if (files.length === 0) {
+          return;
+        }
+
+        uploadList.hidden = false;
+        for (const file of files) {
+          const item = document.createElement('li');
+          item.className = 'upload-item';
+
+          const head = document.createElement('div');
+          head.className = 'upload-item-head';
+
+          const name = document.createElement('span');
+          name.className = 'upload-item-name';
+          name.textContent = file.name || 'файл';
+          name.title = file.name || '';
+
+          const status = document.createElement('span');
+          status.className = 'upload-item-status';
+          status.textContent = 'В очереди · ' + formatSize(file.size);
+
+          head.append(name, status);
+
+          const bar = document.createElement('div');
+          bar.className = 'upload-bar';
+          const fill = document.createElement('span');
+          fill.className = 'upload-bar-fill';
+          bar.append(fill);
+
+          item.append(head, bar);
+          uploadList.append(item);
+          uploadQueue.push({ file, item, status, fill });
+        }
+
+        updateUploadCount();
+        pumpUploadQueue();
+      }
+
+      function pumpUploadQueue() {
+        if (uploadActive) {
+          return;
+        }
+
+        const next = uploadQueue.shift();
+        if (!next) {
+          return;
+        }
+
+        uploadActive = true;
+        uploadOne(next);
+      }
+
+      function uploadOne(entry) {
+        const { file, item, status, fill } = entry;
+        const xhr = new XMLHttpRequest();
+
+        const finish = (state, text) => {
+          item.classList.add(state === 'done' ? 'is-done' : 'is-error');
+          status.textContent = text;
+          fill.style.width = '100%';
+          uploadActive = false;
+          updateUploadCount();
+          pumpUploadQueue();
+        };
+
+        const fail = (message) => {
+          uploadFailed++;
+          finish('error', message);
+        };
+
+        xhr.open('POST', '/api/upload', true);
+        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+        xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name || 'file'));
+
+        xhr.upload.addEventListener('progress', (event) => {
+          if (!event.lengthComputable) {
+            return;
+          }
+
+          const percent = Math.min(100, Math.round((event.loaded / event.total) * 100));
+          fill.style.width = percent + '%';
+          status.textContent = 'Отправка… ' + percent + '%';
+        });
+
+        xhr.addEventListener('load', () => {
+          let data = null;
+          try {
+            data = JSON.parse(xhr.responseText);
+          } catch (error) {
+            data = null;
+          }
+
+          if (xhr.status >= 200 && xhr.status < 300 && data && data.ok) {
+            uploadDone++;
+            const savedName = typeof data.name === 'string' && data.name ? data.name : file.name;
+            const savedSize = typeof data.size === 'number' ? data.size : file.size;
+            const renamed = savedName !== file.name ? ' · сохранён как ' + savedName : '';
+            finish('done', 'Готово · ' + formatSize(savedSize) + renamed);
+            return;
+          }
+
+          const message = data && typeof data.error === 'string' && data.error
+            ? data.error
+            : 'Ошибка сервера (HTTP ' + xhr.status + ')';
+          fail('Ошибка: ' + message);
+        });
+
+        xhr.addEventListener('error', () => fail('Ошибка сети'));
+        xhr.addEventListener('abort', () => fail('Отправка отменена'));
+
+        item.classList.add('is-uploading');
+        status.textContent = 'Отправка… 0%';
+        fill.style.width = '0%';
+        xhr.send(file);
+      }
+
+      function openFilePicker() {
+        fileInput.click();
+      }
+
+      dropzone.addEventListener('click', (event) => {
+        if (event.target !== fileInput) {
+          openFilePicker();
+        }
+      });
+
+      chooseBtn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        openFilePicker();
+      });
+
+      fileInput.addEventListener('change', () => {
+        enqueueFiles(fileInput.files);
+        fileInput.value = '';
+      });
+
+      ['dragenter', 'dragover'].forEach((type) => {
+        dropzone.addEventListener(type, (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          dropzone.classList.add('is-dragover');
+        });
+      });
+
+      dropzone.addEventListener('dragleave', (event) => {
+        if (!dropzone.contains(event.relatedTarget)) {
+          dropzone.classList.remove('is-dragover');
+        }
+      });
+
+      dropzone.addEventListener('drop', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        dropzone.classList.remove('is-dragover');
+        if (event.dataTransfer) {
+          enqueueFiles(event.dataTransfer.files);
+        }
+      });
+
+      window.addEventListener('dragover', (event) => {
+        event.preventDefault();
+      });
+
+      window.addEventListener('drop', (event) => {
+        event.preventDefault();
+      });
 
       refreshBtn.addEventListener('click', load);
       load();

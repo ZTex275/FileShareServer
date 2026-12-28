@@ -6,7 +6,14 @@ namespace FileShareServer;
 /// <summary>Один файл или папка, открытые для скачивания.</summary>
 public sealed record ShareItem(int Id, string FullPath, string Name, bool IsDirectory);
 
-public sealed record CliOptions(IReadOnlyList<string> Paths, int Port, bool ShowHelp);
+public sealed record CliOptions(
+    IReadOnlyList<string> Paths,
+    int Port,
+    bool ShowHelp,
+    bool ConsoleMode,
+    string? UploadDirectory = null,
+    bool WindowMode = false,
+    bool NoBrowser = false);
 
 public static class CliParser
 {
@@ -16,33 +23,49 @@ public static class CliParser
         FileShareServer — быстрая передача файлов и папок по локальной сети.
 
         Использование:
-          FileShareServer.exe [путь ...] [--port <порт>]
+          FileShareServer.exe [путь ...] [--port <порт>] [--upload-dir <папка>] [--no-browser]
+          FileShareServer.exe [путь ...] [--port <порт>] --window
 
         Параметры:
           путь            Файл или папка для передачи. Можно указать несколько.
-                          Файлы и папки можно просто перетащить на FileShareServer.exe.
+                          Файлы и папки можно перетащить на FileShareServer.exe или в окно программы.
           -p, --port      Порт HTTP-сервера (по умолчанию 8080).
+          --upload-dir    Папка, куда сохранять файлы, загруженные из браузера
+                          (по умолчанию «Загрузки\FileShareServer»).
+          --no-browser    Не открывать браузер автоматически (панель останется доступна
+                          по адресу http://localhost:<порт>/admin).
+          --window        Открыть старое окно программы вместо браузерной панели.
+          --console       Запуск без окна, значка и браузера, с выводом в консоль (для скриптов).
           -h, --help      Показать эту справку.
 
         Примеры:
+          FileShareServer.exe
           FileShareServer.exe "C:\Downloads\Photos"
           FileShareServer.exe report.pdf "C:\Video" --port 9000
+          FileShareServer.exe --console "C:\Downloads\Photos" --port 9000
+          FileShareServer.exe --upload-dir "D:\Приём" --port 9000
 
-        Если запустить без пути, программа предложит перетащить файл или папку в окно.
-        На втором компьютере откройте показанный адрес в браузере — устанавливать ничего не нужно.
+        Без параметров сервер запускается в фоне (значок в области уведомлений) и сразу открывает
+        локальную веб-панель в браузере: там можно загрузить файлы для передачи, найти компьютер
+        в сети и отправить файл по SMB, а также посмотреть ссылки для получателей.
+        На втором компьютере откройте показанную ссылку в браузере — устанавливать ничего не нужно.
         """;
 
     public static bool TryParse(string[] args, out CliOptions options, out string error)
     {
         if (args.Any(IsHelpArgument))
         {
-            options = new CliOptions([], DefaultPort, ShowHelp: true);
+            options = new CliOptions([], DefaultPort, ShowHelp: true, ConsoleMode: false);
             error = string.Empty;
             return true;
         }
 
         var paths = new List<string>();
         var port = DefaultPort;
+        var consoleMode = false;
+        string? uploadDirectory = null;
+        var windowMode = false;
+        var noBrowser = false;
         var optionsEnded = false;
 
         for (var i = 0; i < args.Length; i++)
@@ -61,18 +84,46 @@ public static class CliParser
                     optionsEnded = true;
                     break;
 
+                case "--console":
+                    consoleMode = true;
+                    break;
+
+                case "--window":
+                    windowMode = true;
+                    break;
+
+                case "--no-browser":
+                    noBrowser = true;
+                    break;
+
                 case "-p":
                 case "--port":
                     if (i + 1 >= args.Length)
                     {
-                        options = new CliOptions([], port, ShowHelp: false);
+                        options = new CliOptions([], port, ShowHelp: false, ConsoleMode: consoleMode);
                         error = $"Не указан номер порта после {arg}.";
                         return false;
                     }
 
                     if (!TryParsePort(args[++i], out port, out error))
                     {
-                        options = new CliOptions([], port, ShowHelp: false);
+                        options = new CliOptions([], port, ShowHelp: false, ConsoleMode: consoleMode);
+                        return false;
+                    }
+
+                    break;
+
+                case "--upload-dir":
+                    if (i + 1 >= args.Length)
+                    {
+                        options = new CliOptions([], port, ShowHelp: false, ConsoleMode: consoleMode, uploadDirectory);
+                        error = $"Не указана папка после {arg}.";
+                        return false;
+                    }
+
+                    if (!TryParseUploadDirectory(args[++i], out uploadDirectory, out error))
+                    {
+                        options = new CliOptions([], port, ShowHelp: false, ConsoleMode: consoleMode, uploadDirectory);
                         return false;
                     }
 
@@ -83,7 +134,7 @@ public static class CliParser
                     {
                         if (!TryParsePort(arg["--port=".Length..], out port, out error))
                         {
-                            options = new CliOptions([], port, ShowHelp: false);
+                            options = new CliOptions([], port, ShowHelp: false, ConsoleMode: consoleMode);
                             return false;
                         }
                     }
@@ -91,13 +142,21 @@ public static class CliParser
                     {
                         if (!TryParsePort(arg["-p=".Length..], out port, out error))
                         {
-                            options = new CliOptions([], port, ShowHelp: false);
+                            options = new CliOptions([], port, ShowHelp: false, ConsoleMode: consoleMode);
+                            return false;
+                        }
+                    }
+                    else if (arg.StartsWith("--upload-dir=", StringComparison.Ordinal))
+                    {
+                        if (!TryParseUploadDirectory(arg["--upload-dir=".Length..], out uploadDirectory, out error))
+                        {
+                            options = new CliOptions([], port, ShowHelp: false, ConsoleMode: consoleMode, uploadDirectory);
                             return false;
                         }
                     }
                     else if (arg.StartsWith('-') && arg.Length > 1)
                     {
-                        options = new CliOptions([], port, ShowHelp: false);
+                        options = new CliOptions([], port, ShowHelp: false, ConsoleMode: consoleMode, uploadDirectory);
                         error = $"Неизвестный параметр: {arg}.";
                         return false;
                     }
@@ -110,7 +169,7 @@ public static class CliParser
             }
         }
 
-        options = new CliOptions(paths, port, ShowHelp: false);
+        options = new CliOptions(paths, port, ShowHelp: false, ConsoleMode: consoleMode, uploadDirectory, windowMode, noBrowser);
         error = string.Empty;
         return true;
     }
@@ -145,6 +204,37 @@ public static class CliParser
     }
 
     private static bool IsHelpArgument(string arg) => arg is "-h" or "--help" or "-?" or "/?";
+
+    private static bool TryParseUploadDirectory(string value, out string? directory, out string error)
+    {
+        directory = null;
+        var candidate = value?.Trim().Trim('"') ?? string.Empty;
+        if (candidate.Length == 0)
+        {
+            error = "Пустая папка для файлов из браузера.";
+            return false;
+        }
+
+        try
+        {
+            directory = Path.GetFullPath(candidate);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            error = $"Некорректная папка для файлов из браузера «{value}».";
+            return false;
+        }
+
+        if (File.Exists(directory))
+        {
+            directory = null;
+            error = $"Папка для файлов из браузера указывает на файл: {value}";
+            return false;
+        }
+
+        error = string.Empty;
+        return true;
+    }
 
     private static bool TryParsePort(string value, out int port, out string error)
     {

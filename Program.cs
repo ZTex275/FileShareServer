@@ -1,257 +1,346 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
-using System.Text.Json;
+using System.Windows.Forms;
 using FileShareServer;
-using Microsoft.AspNetCore.StaticFiles;
 
-try
+namespace FileShareServer;
+
+internal static class Program
 {
-    Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-}
-catch (Exception ex) when (ex is IOException or PlatformNotSupportedException or System.Security.SecurityException)
-{
-    // Не критично: просто останется кодировка консоли по умолчанию.
-}
+    private const uint AttachParentProcess = 0xFFFFFFFF;
+    private static bool _consolePrepared;
+    private static bool _consoleAvailable;
 
-if (!CliParser.TryParse(args, out var options, out var parseError))
-{
-    Console.Error.WriteLine($"Ошибка: {parseError}");
-    Console.Error.WriteLine();
-    Console.Error.WriteLine(CliParser.Usage);
-    return 1;
-}
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool AttachConsole(uint dwProcessId);
 
-if (options.ShowHelp)
-{
-    Console.WriteLine(CliParser.Usage);
-    return 0;
-}
-
-var requestedPaths = options.Paths.ToList();
-
-if (requestedPaths.Count == 0)
-{
-    Console.WriteLine("FileShareServer — быстрая передача файлов и папок по локальной сети.");
-    Console.WriteLine("Перетащите в это окно файл или папку и нажмите Enter.");
-    Console.WriteLine("Можно вставить путь вручную. Просто Enter — открыть доступ к текущей папке.");
-    Console.Write("Путь: ");
-
-    var line = Console.ReadLine();
-    requestedPaths.AddRange(CliParser.ParseInteractivePaths(line));
-
-    if (requestedPaths.Count == 0)
+    [STAThread]
+    private static int Main(string[] args)
     {
-        requestedPaths.Add(Directory.GetCurrentDirectory());
-    }
-}
-
-var shares = new List<ShareItem>();
-var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-var invalidPaths = new List<string>();
-
-foreach (var rawPath in requestedPaths)
-{
-    var candidate = rawPath.Trim().Trim('"');
-    if (candidate.Length == 0)
-    {
-        invalidPaths.Add($"{rawPath} — пустой путь");
-        continue;
-    }
-
-    string fullPath;
-    try
-    {
-        fullPath = Path.GetFullPath(candidate);
-    }
-    catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-    {
-        invalidPaths.Add($"{candidate} — некорректный путь");
-        continue;
-    }
-
-    var isDirectory = Directory.Exists(fullPath);
-    if (!isDirectory && !File.Exists(fullPath))
-    {
-        invalidPaths.Add($"{fullPath} — путь не найден");
-        continue;
-    }
-
-    if (!seenPaths.Add(fullPath))
-    {
-        continue;
-    }
-
-    var trimmed = Path.TrimEndingDirectorySeparator(fullPath);
-    var name = Path.GetFileName(trimmed);
-    if (string.IsNullOrEmpty(name))
-    {
-        name = Path.GetPathRoot(fullPath) ?? fullPath;
-    }
-
-    shares.Add(new ShareItem(shares.Count, fullPath, name, isDirectory));
-}
-
-if (invalidPaths.Count > 0)
-{
-    Console.Error.WriteLine("Не удалось открыть доступ:");
-    foreach (var invalidPath in invalidPaths)
-    {
-        Console.Error.WriteLine($"  • {invalidPath}");
-    }
-
-    return 1;
-}
-
-var port = options.Port;
-
-Console.WriteLine();
-Console.WriteLine("Открыт доступ:");
-foreach (var share in shares)
-{
-    Console.WriteLine($"  {share.Id + 1}. {(share.IsDirectory ? "Папка" : "Файл ")}  {share.FullPath}");
-}
-
-var builder = WebApplication.CreateBuilder(new WebApplicationOptions
-{
-    Args = Array.Empty<string>(),
-    ContentRootPath = AppContext.BaseDirectory,
-});
-
-// Собственные сообщения выводим через Console, а стандартные логи ASP.NET оставляем только для предупреждений и ошибок.
-builder.Logging.SetMinimumLevel(LogLevel.Warning);
-// Ошибку занятого порта обрабатываем сами и показываем понятное сообщение без стека вызовов.
-builder.Logging.AddFilter("Microsoft.Extensions.Hosting.Internal.Host", LogLevel.None);
-builder.Services.ConfigureHttpJsonOptions(json =>
-{
-    json.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
-});
-
-builder.WebHost.ConfigureKestrel(kestrel =>
-{
-    kestrel.AddServerHeader = false;
-    // ZipArchive пишет служебные заголовки архива синхронно; разрешаем это для ответа.
-    // Сами файлы копируются в ответ асинхронно.
-    kestrel.AllowSynchronousIO = true;
-    // Слушаем все интерфейсы (IPv4 и IPv6), чтобы сервер был доступен с других компьютеров сети.
-    kestrel.ListenAnyIP(port);
-});
-
-var app = builder.Build();
-
-app.Use(async (context, next) =>
-{
-    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
-    context.Response.Headers["Referrer-Policy"] = "no-referrer";
-    context.Response.Headers["X-Frame-Options"] = "DENY";
-    context.Response.Headers["Content-Security-Policy"] =
-        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
-        "script-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-
-    await next(context);
-});
-
-app.MapGet("/", (HttpContext context) =>
-{
-    context.Response.Headers.CacheControl = "no-cache";
-    return Results.Content(UiPage.Html, "text/html; charset=utf-8");
-});
-
-app.MapGet("/api/info", (HttpContext context) =>
-{
-    context.Response.Headers.CacheControl = "no-store";
-
-    var items = shares
-        .Select(item => new ShareDto(
-            item.Id,
-            item.Name,
-            item.IsDirectory ? "folder" : "file",
-            item.IsDirectory ? null : ServerHelpers.GetFileSizeOrNull(item.FullPath)))
-        .ToArray();
-
-    return Results.Json(new ServerInfo(Environment.MachineName, items));
-});
-
-var contentTypeProvider = new FileExtensionContentTypeProvider();
-
-app.MapGet("/download/{id:int}", async (int id, HttpContext context) =>
-{
-    if ((uint)id >= (uint)shares.Count)
-    {
-        return ServerHelpers.ShareNotFound();
-    }
-
-    var item = shares[id];
-
-    if (item.IsDirectory)
-    {
-        if (!Directory.Exists(item.FullPath))
+        if (!CliParser.TryParse(args, out var options, out var parseError))
         {
-            return ServerHelpers.ShareNotFound();
+            return ReportCliError($"Ошибка: {parseError}{Environment.NewLine}{Environment.NewLine}{CliParser.Usage}");
         }
 
-        return await ServerHelpers.SendDirectoryAsync(context, item);
+        if (options.ShowHelp)
+        {
+            if (EnsureConsoleOutput())
+            {
+                Console.WriteLine(CliParser.Usage);
+            }
+            else
+            {
+                MessageBox.Show(CliParser.Usage, "FileShareServer", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+
+            return 0;
+        }
+
+        if (options.ConsoleMode)
+        {
+            EnsureConsoleOutput();
+            TrySetConsoleEncoding();
+            return RunConsoleAsync(options).GetAwaiter().GetResult();
+        }
+
+        if (options.WindowMode)
+        {
+            return RunGui(options);
+        }
+
+        return RunWebUi(options);
     }
 
-    if (!File.Exists(item.FullPath))
+    private static int RunGui(CliOptions options)
     {
-        return ServerHelpers.ShareNotFound();
+        var catalog = BuildCatalog(options);
+        if (catalog is null)
+        {
+            return 1;
+        }
+
+        try
+        {
+            ApplicationConfiguration.Initialize();
+            using var form = new MainForm(options, catalog);
+            Application.Run(form);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            ReportCliError($"Не удалось запустить FileShareServer: {ex.Message}");
+            return 1;
+        }
     }
 
-    var contentType = contentTypeProvider.TryGetContentType(item.Name, out var mapped)
-        ? mapped
-        : "application/octet-stream";
-    var lastModified = new DateTimeOffset(File.GetLastWriteTimeUtc(item.FullPath));
-
-    // Results.File отдаёт файл потоком, поддерживает Range (докачку) и корректный Content-Disposition.
-    return Results.File(
-        item.FullPath,
-        contentType,
-        fileDownloadName: item.Name,
-        enableRangeProcessing: true,
-        lastModified: lastModified);
-});
-
-try
-{
-    await app.StartAsync();
-}
-catch (IOException ex)
-{
-    Console.Error.WriteLine();
-    Console.Error.WriteLine($"Не удалось запустить сервер на порту {port}: {ex.Message}");
-    Console.Error.WriteLine($"Скорее всего, порт уже занят. Укажите другой, например: --port {(port < 65535 ? port + 1 : 8080)}");
-    return 1;
-}
-
-Console.WriteLine();
-Console.WriteLine("Сервер запущен. Откройте на другом компьютере в браузере:");
-
-var lanEndpoints = ServerHelpers.GetLanEndpoints(port);
-if (lanEndpoints.Count > 0)
-{
-    var urlWidth = lanEndpoints.Max(endpoint => endpoint.Url.Length) + 2;
-    foreach (var endpoint in lanEndpoints)
+    private static int RunWebUi(CliOptions options)
     {
-        Console.WriteLine($"  {endpoint.Url.PadRight(urlWidth)}{endpoint.Adapter}");
+        var catalog = BuildCatalog(options);
+        if (catalog is null)
+        {
+            return 1;
+        }
+
+        UploadStore uploads;
+        try
+        {
+            uploads = new UploadStore(options.UploadDirectory ?? UploadStore.GetDefaultDirectory());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            ReportCliError($"Не удалось выбрать папку для файлов из браузера: {ex.Message}");
+            return 1;
+        }
+
+        ApplicationConfiguration.Initialize();
+
+        var server = new ShareServer(catalog, options.Port, uploads);
+        try
+        {
+            server.StartAsync().GetAwaiter().GetResult();
+        }
+        catch (ServerStartException ex)
+        {
+            ReportCliError(
+                $"Не удалось запустить сервер на порту {ex.Port}: {ex.Reason}{Environment.NewLine}" +
+                $"Скорее всего, порт уже занят. Укажите другой, например: --port {ex.SuggestedPort}");
+            return 1;
+        }
+        catch (Exception ex)
+        {
+            ReportCliError($"Не удалось запустить сервер: {ex.Message}");
+            return 1;
+        }
+
+        var url = $"http://localhost:{server.Port}/admin";
+        if (!options.NoBrowser)
+        {
+            OpenUrlSilently(url);
+        }
+
+        try
+        {
+            using var context = new WebTrayContext(server, url);
+            server.ShutdownRequested = context.RequestExit;
+            Application.Run(context);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            ReportCliError($"Не удалось запустить фоновый режим: {ex.Message}");
+            return 1;
+        }
+        finally
+        {
+            try
+            {
+                server.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException)
+            {
+            }
+        }
+    }
+
+    private static ShareCatalog? BuildCatalog(CliOptions options)
+    {
+        var catalog = new ShareCatalog();
+        var invalidPaths = new List<string>();
+
+        foreach (var path in options.Paths)
+        {
+            var status = catalog.TryAdd(path, out _, out var error);
+            if (status == AddShareStatus.Invalid)
+            {
+                invalidPaths.Add(error ?? path);
+            }
+        }
+
+        if (invalidPaths.Count > 0)
+        {
+            var lines = new List<string> { "Не удалось открыть доступ:" };
+            lines.AddRange(invalidPaths.Select(path => $"  • {path}"));
+            ReportCliError(string.Join(Environment.NewLine, lines));
+            return null;
+        }
+
+        return catalog;
+    }
+
+    private static void OpenUrlSilently(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            // Браузер не открылся — пользователь может открыть адрес из справки или вручную.
+        }
+    }
+
+    private static async Task<int> RunConsoleAsync(CliOptions options)
+    {
+        var requestedPaths = options.Paths.ToList();
+
+        if (requestedPaths.Count == 0)
+        {
+            Console.WriteLine("FileShareServer — быстрая передача файлов и папок по локальной сети.");
+            Console.WriteLine("Перетащите в это окно файл или папку и нажмите Enter.");
+            Console.WriteLine("Можно вставить путь вручную. Просто Enter — открыть доступ к текущей папке.");
+            Console.Write("Путь: ");
+
+            var line = Console.ReadLine();
+            requestedPaths.AddRange(CliParser.ParseInteractivePaths(line));
+
+            if (requestedPaths.Count == 0)
+            {
+                requestedPaths.Add(Directory.GetCurrentDirectory());
+            }
+        }
+
+        var catalog = new ShareCatalog();
+        var invalidPaths = new List<string>();
+
+        foreach (var rawPath in requestedPaths)
+        {
+            var status = catalog.TryAdd(rawPath, out _, out var error);
+            if (status == AddShareStatus.Invalid)
+            {
+                invalidPaths.Add(error ?? rawPath);
+            }
+        }
+
+        if (invalidPaths.Count > 0)
+        {
+            Console.Error.WriteLine("Не удалось открыть доступ:");
+            foreach (var invalidPath in invalidPaths)
+            {
+                Console.Error.WriteLine($"  • {invalidPath}");
+            }
+
+            return 1;
+        }
+
+        var port = options.Port;
+
+        Console.WriteLine();
+        Console.WriteLine("Открыт доступ:");
+        foreach (var share in catalog.Snapshot())
+        {
+            Console.WriteLine($"  {share.Id + 1}. {(share.IsDirectory ? "Папка" : "Файл ")}  {share.FullPath}");
+        }
+
+        var uploads = new UploadStore(options.UploadDirectory ?? UploadStore.GetDefaultDirectory());
+        await using var server = new ShareServer(catalog, port, uploads);
+        try
+        {
+            await server.StartAsync();
+        }
+        catch (ServerStartException ex)
+        {
+            Console.Error.WriteLine();
+            Console.Error.WriteLine($"Не удалось запустить сервер на порту {port}: {ex.Reason}");
+            Console.Error.WriteLine($"Скорее всего, порт уже занят. Укажите другой, например: --port {ex.SuggestedPort}");
+            return 1;
+        }
+
+        Console.WriteLine();
+        Console.WriteLine("Сервер запущен. Откройте на другом компьютере в браузере:");
+
+        var lanEndpoints = ServerHelpers.GetLanEndpoints(port);
+        if (lanEndpoints.Count > 0)
+        {
+            var urlWidth = lanEndpoints.Max(endpoint => endpoint.Url.Length) + 2;
+            foreach (var endpoint in lanEndpoints)
+            {
+                Console.WriteLine($"  {endpoint.Url.PadRight(urlWidth)}{endpoint.Adapter}");
+            }
+        }
+        else
+        {
+            Console.WriteLine("  Сетевые адреса не найдены. Проверьте подключение к локальной сети.");
+        }
+
+        Console.WriteLine();
+        Console.WriteLine($"На этом компьютере: http://localhost:{port}/");
+        Console.WriteLine($"Панель отправки на другие ПК: http://localhost:{port}/admin");
+        Console.WriteLine($"Файлы из браузера сохраняются в: {uploads.DirectoryPath}");
+        Console.WriteLine();
+        Console.WriteLine("Если Windows запросит доступ к сети, разрешите его для частных сетей.");
+        Console.WriteLine("Для остановки нажмите Ctrl+C.");
+
+        await server.WaitForShutdownAsync();
+        await server.StopAsync();
+
+        Console.WriteLine();
+        Console.WriteLine("Сервер остановлен.");
+        return 0;
+    }
+
+    private static int ReportCliError(string message)
+    {
+        if (EnsureConsoleOutput())
+        {
+            Console.Error.WriteLine(message);
+        }
+        else
+        {
+            MessageBox.Show(message, "FileShareServer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        return 1;
+    }
+
+    private static bool EnsureConsoleOutput()
+    {
+        if (_consolePrepared)
+        {
+            return _consoleAvailable;
+        }
+
+        _consolePrepared = true;
+
+        if (Console.IsOutputRedirected)
+        {
+            _consoleAvailable = true;
+            return true;
+        }
+
+        try
+        {
+            if (!AttachConsole(AttachParentProcess))
+            {
+                _consoleAvailable = false;
+                return false;
+            }
+
+            var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+            var stdout = new StreamWriter(Console.OpenStandardOutput(), encoding) { AutoFlush = true };
+            var stderr = new StreamWriter(Console.OpenStandardError(), encoding) { AutoFlush = true };
+            Console.SetOut(stdout);
+            Console.SetError(stderr);
+            _consoleAvailable = true;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or PlatformNotSupportedException or System.Security.SecurityException)
+        {
+            _consoleAvailable = false;
+            return false;
+        }
+    }
+
+    private static void TrySetConsoleEncoding()
+    {
+        try
+        {
+            Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        }
+        catch (Exception ex) when (ex is IOException or PlatformNotSupportedException or System.Security.SecurityException)
+        {
+            // Не критично: просто останется кодировка консоли по умолчанию.
+        }
     }
 }
-else
-{
-    Console.WriteLine("  Сетевые адреса не найдены. Проверьте подключение к локальной сети.");
-}
-
-Console.WriteLine();
-Console.WriteLine($"На этом компьютере: http://localhost:{port}/");
-Console.WriteLine();
-Console.WriteLine("Если Windows запросит доступ к сети, разрешите его для частных сетей.");
-Console.WriteLine("Для остановки нажмите Ctrl+C.");
-
-await app.WaitForShutdownAsync();
-await app.DisposeAsync();
-
-Console.WriteLine();
-Console.WriteLine("Сервер остановлен.");
-return 0;
-
-internal sealed record ShareDto(int Id, string Name, string Kind, long? Size);
-
-internal sealed record ServerInfo(string HostName, IReadOnlyList<ShareDto> Items);

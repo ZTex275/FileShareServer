@@ -1,0 +1,1777 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a0f1c" media="(prefers-color-scheme: dark)">
+  <title>FileShare — панель управления</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%234f46e5'/%3E%3Cpath d='M32 46V18m0 0L21 29m11-11 11 11' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f6fb;
+      --glow-a: rgba(99, 102, 241, .16);
+      --glow-b: rgba(14, 165, 233, .11);
+      --surface: rgba(255, 255, 255, .84);
+      --surface-solid: #ffffff;
+      --surface-hover: #f6f8ff;
+      --border: rgba(15, 23, 42, .08);
+      --border-strong: rgba(15, 23, 42, .14);
+      --text: #0f172a;
+      --text-soft: #475569;
+      --muted: #64748b;
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --accent-ink: #4338ca;
+      --accent-ring: rgba(79, 70, 229, .32);
+      --accent-soft: rgba(79, 70, 229, .09);
+      --chip-bg: rgba(255, 255, 255, .72);
+      --chip-border: rgba(15, 23, 42, .08);
+      --hint-bg: rgba(255, 255, 255, .48);
+      --shadow: 0 24px 60px -26px rgba(30, 41, 59, .32), 0 2px 8px rgba(15, 23, 42, .04);
+      --status-bg: rgba(22, 163, 74, .1);
+      --status-fg: #15803d;
+      --status-dot: #22c55e;
+      --footer: #64748b;
+      --danger-bg: #fef2f2;
+      --danger-fg: #b91c1c;
+      --warn-bg: #fffbeb;
+      --warn-fg: #92400e;
+      --warn-border: rgba(217, 119, 6, .28);
+      --tone-pc-bg: #e0e7ff;
+      --tone-pc-fg: #4338ca;
+      --tone-folder-bg: #fff3d6;
+      --tone-folder-fg: #c2740a;
+      --tone-file-bg: #eef2f7;
+      --tone-file-fg: #52627a;
+      --tone-doc-bg: #e8f1ff;
+      --tone-doc-fg: #2563eb;
+      --tone-image-bg: #e5f8ee;
+      --tone-image-fg: #15803d;
+      --tone-video-bg: #ffe9f0;
+      --tone-video-fg: #db2777;
+      --tone-audio-bg: #fff0e4;
+      --tone-audio-fg: #ea580c;
+      --tone-archive-bg: #f0eaff;
+      --tone-archive-fg: #7c3aed;
+      --tone-sheet-bg: #e2f6f1;
+      --tone-sheet-fg: #0f766e;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0a0f1c;
+        --glow-a: rgba(99, 102, 241, .24);
+        --glow-b: rgba(14, 165, 233, .12);
+        --surface: rgba(17, 25, 43, .8);
+        --surface-solid: #121b2e;
+        --surface-hover: rgba(99, 102, 241, .09);
+        --border: rgba(148, 163, 184, .14);
+        --border-strong: rgba(148, 163, 184, .24);
+        --text: #f1f5f9;
+        --text-soft: #cbd5e1;
+        --muted: #94a3b8;
+        --accent: #5b5bf0;
+        --accent-hover: #6d6df7;
+        --accent-ink: #a5b4fc;
+        --accent-ring: rgba(129, 140, 248, .45);
+        --accent-soft: rgba(99, 102, 241, .18);
+        --chip-bg: rgba(15, 23, 42, .6);
+        --chip-border: rgba(148, 163, 184, .16);
+        --hint-bg: rgba(17, 25, 43, .46);
+        --shadow: 0 30px 70px -30px rgba(0, 0, 0, .85), 0 2px 8px rgba(0, 0, 0, .25);
+        --status-bg: rgba(34, 197, 94, .12);
+        --status-fg: #86efac;
+        --status-dot: #4ade80;
+        --footer: #7d8ca5;
+        --danger-bg: rgba(239, 68, 68, .12);
+        --danger-fg: #fca5a5;
+        --warn-bg: rgba(245, 158, 11, .1);
+        --warn-fg: #fcd34d;
+        --warn-border: rgba(245, 158, 11, .26);
+        --tone-pc-bg: rgba(99, 102, 241, .2);
+        --tone-pc-fg: #a5b4fc;
+        --tone-folder-bg: rgba(245, 158, 11, .16);
+        --tone-folder-fg: #fbbf24;
+        --tone-file-bg: rgba(148, 163, 184, .14);
+        --tone-file-fg: #a8b6ca;
+        --tone-doc-bg: rgba(59, 130, 246, .16);
+        --tone-doc-fg: #93c5fd;
+        --tone-image-bg: rgba(34, 197, 94, .15);
+        --tone-image-fg: #86efac;
+        --tone-video-bg: rgba(236, 72, 153, .16);
+        --tone-video-fg: #f9a8d4;
+        --tone-audio-bg: rgba(249, 115, 22, .16);
+        --tone-audio-fg: #fdba74;
+        --tone-archive-bg: rgba(139, 92, 246, .18);
+        --tone-archive-fg: #c4b5fd;
+        --tone-sheet-bg: rgba(20, 184, 166, .15);
+        --tone-sheet-fg: #5eead4;
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { -webkit-text-size-adjust: 100%; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.5;
+      color: var(--text);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(900px 520px at 8% -8%, var(--glow-a), transparent 62%),
+        radial-gradient(820px 500px at 100% 0%, var(--glow-b), transparent 58%);
+      background-attachment: fixed;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    .page {
+      width: min(100% - 40px, 980px);
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: 28px 0 26px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: clamp(30px, 5vw, 48px);
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      border-radius: 13px;
+      color: #fff;
+      background: linear-gradient(135deg, #6366f1 0%, #4338ca 100%);
+      box-shadow: 0 10px 22px -10px rgba(79, 70, 229, .75);
+    }
+
+    .brand-mark svg { width: 22px; height: 22px; }
+    .brand-name { display: block; font-size: 17px; font-weight: 700; line-height: 1.2; letter-spacing: -.015em; }
+    .brand-tagline { display: block; margin-top: 1px; font-size: 12px; line-height: 1.3; color: var(--muted); }
+
+    .local-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      max-width: 100%;
+      padding: 8px 13px;
+      border: 1px solid var(--chip-border);
+      border-radius: 999px;
+      background: var(--chip-bg);
+      color: var(--muted);
+      font-size: 12.5px;
+      line-height: 1.35;
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+    }
+
+    .local-chip svg { width: 15px; height: 15px; flex: none; }
+    .local-chip strong { color: var(--text); font-weight: 600; }
+
+    .top-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+    .auto-text { font-weight: 500; opacity: .9; }
+
+    main { flex: 1; }
+    .hero { max-width: 760px; margin-bottom: 20px; }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      margin-bottom: 16px;
+      padding: 6px 13px 6px 11px;
+      border-radius: 999px;
+      background: var(--status-bg);
+      color: var(--status-fg);
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      flex: none;
+      border-radius: 50%;
+      background: var(--status-dot);
+      box-shadow: 0 0 0 4px rgba(34, 197, 94, .18);
+    }
+
+    .hero h1 {
+      margin: 0 0 12px;
+      font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      font-size: clamp(32px, 5vw, 48px);
+      font-weight: 750;
+      line-height: 1.07;
+      letter-spacing: -.035em;
+      text-wrap: balance;
+    }
+
+    .lead { margin: 0; color: var(--text-soft); font-size: clamp(15px, 1.7vw, 16.5px); line-height: 1.62; }
+
+    .notice {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 22px;
+      padding: 14px 16px;
+      border: 1px solid var(--warn-border);
+      border-radius: 16px;
+      background: var(--warn-bg);
+      color: var(--warn-fg);
+      font-size: 13.5px;
+      line-height: 1.55;
+    }
+
+    .notice svg { width: 19px; height: 19px; flex: none; margin-top: 1px; }
+    .notice p { margin: 0; }
+
+    .panel {
+      margin-bottom: 20px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      backdrop-filter: blur(18px) saturate(140%);
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 18px 22px 12px;
+    }
+
+    .panel-title { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; }
+    .panel-head h2 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
+
+    .step {
+      width: 28px;
+      height: 28px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      border-radius: 9px;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .count {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.45;
+      white-space: nowrap;
+    }
+
+    .net-info { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 22px 12px; }
+    .net-info[hidden] { display: none; }
+
+    .net-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      max-width: 100%;
+      padding: 4px 10px;
+      border: 1px solid var(--chip-border);
+      border-radius: 999px;
+      background: var(--chip-bg);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+
+    .net-chip strong { color: var(--text); font-weight: 600; }
+
+    .secondary-btn, .scan-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 40px;
+      padding: 0 15px;
+      border: 1px solid var(--border-strong);
+      border-radius: 11px;
+      background: var(--surface-solid);
+      color: var(--text);
+      font: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color .15s ease, border-color .15s ease, opacity .15s ease;
+    }
+
+    .secondary-btn:hover, .scan-btn:hover:not(:disabled) { background: var(--surface-hover); }
+    .secondary-btn:focus-visible, .scan-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .scan-btn:disabled { cursor: default; opacity: .65; }
+    .scan-btn svg { width: 16px; height: 16px; flex: none; }
+    .scan-btn.is-loading svg { animation: spin .9s linear infinite; }
+
+    .ghost-btn {
+      width: 38px;
+      height: 38px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 11px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .ghost-btn:hover { border-color: var(--border); background: var(--surface-hover); color: var(--text); }
+    .ghost-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .ghost-btn:disabled { cursor: default; opacity: .65; }
+
+    .pc-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin: 0;
+      padding: 0 10px 12px;
+      list-style: none;
+    }
+
+    .pc-item {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 13px;
+      padding: 11px 12px;
+      border: 1px solid transparent;
+      border-radius: 16px;
+      transition: background-color .15s ease, border-color .15s ease;
+    }
+
+    .pc-item:hover { background: var(--surface-hover); }
+    .pc-item.is-selected { border-color: var(--accent-ring); background: var(--accent-soft); }
+    .pc-item.is-unavailable .pc-icon { opacity: .6; }
+
+    .pc-icon, .item-icon {
+      flex: none;
+      display: grid;
+      place-items: center;
+      border-radius: 13px;
+    }
+
+    .pc-icon { width: 42px; height: 42px; background: var(--tone-pc-bg); color: var(--tone-pc-fg); }
+    .pc-icon svg { width: 21px; height: 21px; }
+
+    .pc-main { min-width: 0; }
+    .pc-title { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+    .pc-title h3 { margin: 0; font-size: 15px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+    .pc-main p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 650;
+      line-height: 1.5;
+      white-space: nowrap;
+    }
+
+    .badge-ok { background: var(--status-bg); color: var(--status-fg); }
+    .badge-muted { background: var(--tone-file-bg); color: var(--muted); }
+    .badge-off { background: var(--danger-bg); color: var(--danger-fg); }
+
+    .select-btn {
+      min-height: 38px;
+      padding: 0 15px;
+      border: 1px solid var(--border-strong);
+      border-radius: 11px;
+      background: var(--surface-solid);
+      color: var(--text);
+      font: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color .15s ease, border-color .15s ease, opacity .15s ease;
+    }
+
+    .select-btn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--accent-ring); }
+    .select-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .select-btn.is-selected { border-color: transparent; background: var(--accent); color: #fff; }
+    .select-btn:disabled { cursor: not-allowed; opacity: .55; }
+
+    .state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 36px 24px 42px;
+      color: var(--muted);
+      font-size: 14px;
+      text-align: center;
+    }
+
+    .state-row { display: inline-flex; align-items: center; gap: 11px; }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      flex: none;
+      border: 2px solid var(--border-strong);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+
+    .state-icon {
+      width: 52px;
+      height: 52px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 2px;
+      border-radius: 16px;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .state-icon svg { width: 24px; height: 24px; }
+    .state.is-error .state-icon { background: var(--danger-bg); color: var(--danger-fg); }
+    .state strong { color: var(--text); font-size: 15px; font-weight: 650; }
+    .state p { max-width: 480px; margin: 0; line-height: 1.55; }
+
+    .target-chip {
+      padding: 5px 11px;
+      border: 1px solid var(--chip-border);
+      border-radius: 999px;
+      background: var(--chip-bg);
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+
+    .target-chip.is-active { border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); }
+
+    .send-body { display: flex; flex-direction: column; gap: 12px; padding: 0 22px 22px; }
+
+    .share-list { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin: 0; padding: 0; border: 0; }
+
+    .share-row { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+    .share-row .share-option { flex: 1; min-width: 0; }
+
+    .remove-btn {
+      flex: none;
+      padding: 0 13px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: color .15s ease, border-color .15s ease, background-color .15s ease;
+    }
+
+    .remove-btn:hover { color: var(--danger-fg); border-color: var(--danger-fg); background: var(--danger-bg); }
+    .remove-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .remove-btn:disabled { opacity: .55; cursor: default; }
+
+    .share-option {
+      display: grid;
+      grid-template-columns: auto auto minmax(0, 1fr);
+      align-items: center;
+      gap: 11px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      cursor: pointer;
+      transition: background-color .15s ease, border-color .15s ease;
+    }
+
+    .share-option:hover { background: var(--surface-hover); }
+    .share-option:has(input:checked) { border-color: var(--accent-ring); background: var(--accent-soft); }
+    .share-option input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+    .share-option input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .item-icon { width: 38px; height: 38px; border-radius: 12px; background: var(--tone-bg); color: var(--tone-fg); }
+    .item-icon svg { width: 19px; height: 19px; }
+
+    .tone-folder { --tone-bg: var(--tone-folder-bg); --tone-fg: var(--tone-folder-fg); }
+    .tone-file { --tone-bg: var(--tone-file-bg); --tone-fg: var(--tone-file-fg); }
+    .tone-doc { --tone-bg: var(--tone-doc-bg); --tone-fg: var(--tone-doc-fg); }
+    .tone-image { --tone-bg: var(--tone-image-bg); --tone-fg: var(--tone-image-fg); }
+    .tone-video { --tone-bg: var(--tone-video-bg); --tone-fg: var(--tone-video-fg); }
+    .tone-audio { --tone-bg: var(--tone-audio-bg); --tone-fg: var(--tone-audio-fg); }
+    .tone-archive { --tone-bg: var(--tone-archive-bg); --tone-fg: var(--tone-archive-fg); }
+    .tone-sheet { --tone-bg: var(--tone-sheet-bg); --tone-fg: var(--tone-sheet-fg); }
+
+    .share-main { display: flex; flex-direction: column; min-width: 0; }
+    .share-main strong { font-size: 14.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+    .share-meta { margin-top: 1px; color: var(--muted); font-size: 12.5px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .field-label { display: flex; align-items: center; gap: 8px; margin-top: 2px; font-size: 13px; font-weight: 650; }
+    .optional { color: var(--muted); font-size: 12px; font-weight: 500; }
+
+    .text-input {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 13px;
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      background: var(--surface-solid);
+      color: var(--text);
+      font: inherit;
+      font-size: 14px;
+    }
+
+    .text-input::placeholder { color: var(--muted); opacity: .85; }
+    .text-input:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 1px; border-color: var(--accent); }
+
+    .field-hint { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+    .field-hint code {
+      padding: 1px 5px;
+      border: 1px solid var(--chip-border);
+      border-radius: 5px;
+      background: var(--chip-bg);
+      color: var(--text);
+      font-family: "Cascadia Mono", Consolas, monospace;
+      font-size: 12px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    /* Загрузка файлов в раздачу */
+    .dropzone {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      padding: 16px 18px;
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 16px;
+      background: var(--hint-bg);
+      cursor: pointer;
+      transition: border-color .15s ease, background-color .15s ease;
+    }
+
+    .dropzone:hover,
+    .dropzone.is-dragover { border-color: var(--accent); background: var(--accent-soft); }
+
+    .dropzone-icon {
+      width: 42px;
+      height: 42px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      border-radius: 13px;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .dropzone-icon svg { width: 21px; height: 21px; }
+    .dropzone-text { min-width: 0; flex: 1 1 200px; }
+    .dropzone-text strong { display: block; font-size: 14px; font-weight: 650; }
+    .dropzone-text span { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; }
+
+    .upload-pick-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 38px;
+      margin-left: auto;
+      padding: 0 15px;
+      border: 0;
+      border-radius: 11px;
+      background: var(--accent);
+      color: #fff;
+      font: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      box-shadow: 0 9px 18px -11px var(--accent);
+      transition: background-color .15s ease, transform .15s ease;
+    }
+
+    .upload-pick-btn:hover { background: var(--accent-hover); transform: translateY(-1px); }
+    .upload-pick-btn:focus-visible { outline: 3px solid var(--accent-ring); outline-offset: 2px; }
+    .upload-pick-btn svg { width: 15px; height: 15px; flex: none; }
+
+    .upload-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .upload-item {
+      padding: 10px 13px;
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      background: var(--hint-bg);
+    }
+
+    .upload-item-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    .upload-item-name { min-width: 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+    .upload-item-status { max-width: 65%; color: var(--muted); font-size: 12px; text-align: right; overflow-wrap: anywhere; }
+    .upload-item.is-done .upload-item-status { color: var(--status-fg); font-weight: 600; }
+    .upload-item.is-error .upload-item-status { color: var(--danger-fg); font-weight: 600; }
+
+    .upload-bar { height: 5px; margin-top: 7px; overflow: hidden; border-radius: 999px; background: var(--border); }
+    .upload-bar-fill { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width .12s linear; }
+    .upload-item.is-done .upload-bar-fill { background: var(--status-dot); }
+    .upload-item.is-error .upload-bar-fill { background: var(--danger-fg); }
+
+    .primary-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      min-height: 48px;
+      padding: 0 20px;
+      border: 0;
+      border-radius: 13px;
+      background: var(--accent);
+      color: #fff;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 650;
+      line-height: 1.2;
+      cursor: pointer;
+      box-shadow: 0 12px 24px -14px var(--accent);
+      transition: background-color .15s ease, transform .15s ease, opacity .15s ease;
+    }
+
+    .primary-btn:hover:not(:disabled) { background: var(--accent-hover); transform: translateY(-1px); }
+    .primary-btn:active:not(:disabled) { transform: translateY(0); }
+    .primary-btn:disabled { cursor: not-allowed; opacity: .55; box-shadow: none; transform: none; }
+    .primary-btn:focus-visible { outline: 3px solid var(--accent-ring); outline-offset: 2px; }
+    .primary-btn svg { width: 18px; height: 18px; flex: none; }
+    .primary-btn .spinner { width: 17px; height: 17px; border-color: rgba(255, 255, 255, .35); border-top-color: #fff; }
+
+    .result { padding: 14px 16px; border: 1px solid; border-radius: 15px; font-size: 13.5px; line-height: 1.55; }
+    .result.is-ok { border-color: rgba(34, 197, 94, .3); background: var(--status-bg); }
+    .result.is-fail { border-color: rgba(239, 68, 68, .3); background: var(--danger-bg); }
+    .result-head { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; font-weight: 650; }
+    .result-icon { display: grid; place-items: center; width: 20px; height: 20px; flex: none; }
+    .result-icon svg { width: 19px; height: 19px; }
+    .result.is-ok .result-head { color: var(--status-fg); }
+    .result.is-fail .result-head { color: var(--danger-fg); }
+    .result p { margin: 4px 0 0; color: var(--text-soft); overflow-wrap: anywhere; }
+    .result code {
+      display: inline-block;
+      max-width: 100%;
+      padding: 2px 6px;
+      border: 1px solid var(--chip-border);
+      border-radius: 6px;
+      background: var(--chip-bg);
+      color: var(--text);
+      font-family: "Cascadia Mono", Consolas, monospace;
+      font-size: 12.5px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .result .result-meta { color: var(--muted); font-size: 12.5px; }
+    .result .result-warning { color: var(--warn-fg); font-weight: 600; }
+    .result .result-detail { color: var(--muted); font-size: 12px; }
+    .result ul { margin: 5px 0 8px; padding-left: 18px; color: var(--text-soft); font-size: 12.5px; line-height: 1.5; }
+    .result li { overflow-wrap: anywhere; }
+
+    .inline-state { margin: 0; padding: 14px 12px; color: var(--muted); font-size: 13.5px; text-align: center; }
+    .inline-state.is-error { color: var(--danger-fg); }
+
+    .site-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; padding: 0 22px 20px; }
+    .site-links .inline-state { grid-column: 1 / -1; }
+    .site-link {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+      padding: 11px 14px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--chip-bg);
+      color: var(--text);
+      text-decoration: none;
+      transition: background-color .15s ease, border-color .15s ease, transform .15s ease;
+    }
+    .site-link:hover { border-color: var(--accent-ring); background: var(--accent-soft); transform: translateY(-1px); }
+    .site-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .site-link strong { font-size: 13.5px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+    .site-link span { color: var(--accent-ink); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
+    .site-link small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+
+    .tips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
+
+    .tip {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      padding: 14px 15px;
+      border: 1px solid var(--border);
+      border-radius: 17px;
+      background: var(--hint-bg);
+    }
+
+    .tip-icon {
+      width: 34px;
+      height: 34px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      border-radius: 11px;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .tip-icon svg { width: 17px; height: 17px; }
+    .tip strong { display: block; margin-bottom: 2px; font-size: 13px; font-weight: 650; line-height: 1.4; }
+    .tip p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 8px;
+      color: var(--footer);
+      font-size: 12.5px;
+      line-height: 1.5;
+      text-align: center;
+      text-wrap: balance;
+    }
+
+    .footer-btn {
+      padding: 2px 8px;
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      background: transparent;
+      color: var(--danger-fg);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .footer-btn:hover { border-color: var(--danger-fg); background: var(--danger-bg); }
+    .footer-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .footer a { color: var(--accent-ink); font-weight: 600; text-decoration: none; }
+    .footer a:hover { text-decoration: underline; }
+    .footer a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 760px) {
+      .tips { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 620px) {
+      .page { width: min(100% - 28px, 980px); padding-top: 20px; }
+      .topbar { margin-bottom: 28px; }
+      .hero { margin-bottom: 18px; }
+      .panel { border-radius: 20px; }
+      .panel-head { padding: 16px 16px 10px; }
+      .net-info { padding: 0 16px 10px; }
+      .pc-list { padding: 0 6px 8px; }
+      .pc-item { grid-template-columns: auto minmax(0, 1fr); gap: 11px; padding: 11px 10px; }
+      .pc-item .select-btn { grid-column: 1 / -1; width: 100%; min-height: 42px; margin-top: 1px; }
+      .send-body { padding: 0 14px 16px; }
+      .site-links { grid-template-columns: 1fr; padding: 0 16px 16px; }
+      .primary-btn { width: 100%; }
+      .state { padding: 32px 18px 38px; }
+      .target-chip { max-width: 100%; }
+      .dropzone { padding: 14px; }
+      .upload-pick-btn { width: 100%; margin-left: 0; }
+      .share-row { flex-direction: column; }
+      .remove-btn { min-height: 36px; }
+    }
+
+    @media (max-width: 380px) {
+      .brand-tagline { display: none; }
+      .local-chip { font-size: 12px; }
+      .share-option { gap: 9px; padding: 9px 10px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-delay: 0ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 15.5V4m0 0L7.5 8.5M12 4l4.5 4.5"/>
+            <path d="M4.5 15.5v2.2a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.2"/>
+          </svg>
+        </div>
+        <div>
+          <span class="brand-name">FileShare</span>
+          <span class="brand-tagline">Отправка файлов на другой компьютер</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button type="button" class="scan-btn" id="refreshAllBtn" title="Обновить ссылки, список файлов и компьютеры в сети">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/>
+            <path d="M4 4v4h4"/>
+            <path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/>
+            <path d="M20 20v-4h-4"/>
+          </svg>
+          <span>Обновить всё</span>
+        </button>
+        <div class="local-chip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="4" y="5" width="16" height="11" rx="2.2"/>
+            <path d="M8.5 19.5h7M12 16v3.5"/>
+          </svg>
+          <span>Только этот компьютер:&nbsp;<strong id="hostName">localhost</strong></span>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="status"><span class="status-dot" aria-hidden="true"></span>Сервер запущен<span class="auto-text" id="autoStatus">&nbsp;·&nbsp;загрузка…</span></div>
+        <h1>Панель управления FileShare</h1>
+        <p class="lead">Загрузите файлы для передачи, найдите компьютер в сети для отправки по SMB и скопируйте ссылку для получателя. Список файлов, ссылки и результаты поиска обновляются здесь же, без перезагрузки страницы.</p>
+      </section>
+
+      <div class="notice" role="note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/>
+          <path d="M12 11v5.5"/><path d="M12 7.5h.01"/>
+        </svg>
+        <p>На компьютере-получателе достаточно открыть ссылку из блока 1 в браузере — устанавливать туда ничего не нужно. Для отправки по SMB (блоки 3–4) на том ПК должен быть включён общий доступ к файлам Windows.</p>
+      </div>
+
+      <section class="panel" aria-labelledby="linksTitle" id="linksPanel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <span class="step" aria-hidden="true">1</span>
+            <h2 id="linksTitle">Ссылки для получателей</h2>
+          </div>
+        </div>
+        <div class="site-links" id="siteLinks">
+          <p class="inline-state">Загружаем ссылки…</p>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="filesTitle" id="filesPanel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <span class="step" aria-hidden="true">2</span>
+            <h2 id="filesTitle">Файлы для передачи</h2>
+            <span class="count" id="itemsCount" hidden></span>
+          </div>
+        </div>
+
+        <div class="send-body">
+          <div class="dropzone" id="dropzone">
+            <input type="file" id="fileInput" multiple hidden>
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 16V4m0 0 4.2 4.2M12 4 7.8 8.2"/>
+                <path d="M4.5 16.5v1.8a2.2 2.2 0 0 0 2.2 2.2h10.6a2.2 2.2 0 0 0 2.2-2.2v-1.8"/>
+              </svg>
+            </div>
+            <div class="dropzone-text">
+              <strong>Перетащите файлы сюда</strong>
+              <span>или выберите один или несколько файлов на этом компьютере</span>
+            </div>
+            <button type="button" class="upload-pick-btn" id="chooseUploadBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 16V4m0 0 4.2 4.2M12 4 7.8 8.2"/>
+                <path d="M4.5 16.5v1.8a2.2 2.2 0 0 0 2.2 2.2h10.6a2.2 2.2 0 0 0 2.2-2.2v-1.8"/>
+              </svg>
+              <span>Выбрать файлы</span>
+            </button>
+          </div>
+          <p class="field-hint">Файлы сохраняются в папку приёма <code id="uploadDirPath">…</code> и сразу появляются в списке ниже: их можно скачать по ссылке для получателей или отправить на другой ПК по SMB. Папки и уже открытые пути добавляются при запуске сервера или в окне <code>--window</code>.</p>
+          <ul class="upload-list" id="uploadList" aria-live="polite" hidden></ul>
+          <div class="share-list" id="itemsList" role="radiogroup" aria-label="Файлы и папки для передачи">
+            <p class="inline-state">Загружаем список файлов…</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="networkTitle" id="networkPanel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <span class="step" aria-hidden="true">3</span>
+            <h2 id="networkTitle">Компьютер-получатель</h2>
+            <span class="count" id="netCount" hidden></span>
+          </div>
+          <button type="button" class="scan-btn" id="scanBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/>
+              <path d="M4 4v4h4"/>
+              <path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/>
+              <path d="M20 20v-4h-4"/>
+            </svg>
+            <span>Искать в сети</span>
+          </button>
+        </div>
+
+        <div class="net-info" id="netInfo" hidden></div>
+
+        <div id="netContent" aria-live="polite" aria-busy="true">
+          <div class="state" role="status">
+            <div class="state-row"><span class="spinner" aria-hidden="true"></span><span>Ищу компьютеры в сети…</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="sendTitle" id="sendPanel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <span class="step" aria-hidden="true">4</span>
+            <h2 id="sendTitle">Отправка по SMB</h2>
+          </div>
+          <span class="target-chip" id="targetChip">получатель не выбран</span>
+        </div>
+
+        <div class="send-body">
+          <p class="field-hint">Выберите файл или папку в блоке 2 и компьютер в блоке 3, затем укажите папку назначения и нажмите «Отправить».</p>
+
+          <label class="field-label" for="destInput">Папка на том компьютере <span class="optional">необязательно</span></label>
+          <input class="text-input" id="destInput" type="text" placeholder="\\ПК\Share — оставьте пустым для папки «Загрузки»" autocomplete="off" spellcheck="false">
+          <p class="field-hint">Если оставить пустым, файл попадёт в «Загрузки» пользователя на том ПК (нужны права администратора в домене) или в общую папку Users\Public\Downloads. Можно указать свою сетевую папку вида \\ПК\Share.</p>
+
+          <button type="button" class="primary-btn" id="sendBtn" disabled>
+            <span>Сначала выберите компьютер</span>
+          </button>
+
+          <div class="result" id="sendResult" role="status" aria-live="polite" hidden></div>
+        </div>
+      </section>
+
+      <section class="tips" aria-label="Как это работает">
+        <div class="tip">
+          <div class="tip-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/>
+              <path d="M3.5 9.5h17"/><path d="M7.5 7h.01M10.5 7h.01"/>
+            </svg>
+          </div>
+          <div>
+            <strong>Без установки на том ПК</strong>
+            <p>Копирование идёт через встроенный в Windows общий доступ к файлам (SMB, порт 445).</p>
+          </div>
+        </div>
+        <div class="tip">
+          <div class="tip-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/>
+              <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><path d="M12 14.5v2"/>
+            </svg>
+          </div>
+          <div>
+            <strong>Нужны права записи</strong>
+            <p>Обычно это права администратора на том ПК в домене. Если их нет — укажите общую папку с правом записи.</p>
+          </div>
+        </div>
+        <div class="tip">
+          <div class="tip-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 12.5 20 5l-4.5 14-4-5.5L4 12.5Z"/><path d="m11.5 13.5 3.5-3.5"/>
+            </svg>
+          </div>
+          <div>
+            <strong>Безопасность</strong>
+            <p>Панель работает только на этом компьютере (localhost) и недоступна другим устройствам в сети.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span id="footerText">Панель доступна только на компьютере с сервером</span> · <a href="/">Страница для получателей</a> · <button type="button" class="footer-btn" id="shutdownBtn" title="Остановить сервер и закрыть FileShareServer">Остановить сервер</button>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const netContent = document.getElementById('netContent');
+      const netInfo = document.getElementById('netInfo');
+      const netCount = document.getElementById('netCount');
+      const scanBtn = document.getElementById('scanBtn');
+      const itemsList = document.getElementById('itemsList');
+      const destInput = document.getElementById('destInput');
+      const sendBtn = document.getElementById('sendBtn');
+      const sendResult = document.getElementById('sendResult');
+      const sendPanel = document.getElementById('sendPanel');
+      const targetChip = document.getElementById('targetChip');
+      const hostName = document.getElementById('hostName');
+      const footerText = document.getElementById('footerText');
+      const siteLinks = document.getElementById('siteLinks');
+      const refreshAllBtn = document.getElementById('refreshAllBtn');
+      const autoStatus = document.getElementById('autoStatus');
+      const itemsCount = document.getElementById('itemsCount');
+      const uploadDirPath = document.getElementById('uploadDirPath');
+      const dropzone = document.getElementById('dropzone');
+      const fileInput = document.getElementById('fileInput');
+      const chooseUploadBtn = document.getElementById('chooseUploadBtn');
+      const uploadList = document.getElementById('uploadList');
+      const shutdownBtn = document.getElementById('shutdownBtn');
+
+      const state = {
+        computers: [],
+        target: null,
+        items: [],
+        selectedItemId: null,
+        scanning: false,
+        sending: false,
+        uploading: false,
+        port: null,
+        renderedLinks: null,
+        renderedItems: null,
+        renderedNetworks: null
+      };
+
+      const uploadQueue = [];
+
+      const svg = (body) =>
+        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+
+      const ICONS = {
+        monitor: svg('<rect x="3" y="4.5" width="18" height="12" rx="2.5"/><path d="M8.5 20h7M12 16.5V20"/>'),
+        folder: svg('<path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.1c.7 0 1.3.3 1.8.8l1.2 1.2H18a2.5 2.5 0 0 1 2.5 2.5v7.5A2.5 2.5 0 0 1 18 19.5H6a2.5 2.5 0 0 1-2.5-2.5v-9.5Z"/><path d="M3.5 10.5h17"/>'),
+        file: svg('<path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8L14 3.5Z"/><path d="M14 3.5V8h4.5"/>'),
+        doc: svg('<path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8L14 3.5Z"/><path d="M14 3.5V8h4.5"/><path d="M8.5 12.5h7M8.5 16h5"/>'),
+        image: svg('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.5"/><path d="m4 16.5 4.5-4 3.5 3 2.5-2.2 5.5 4.7"/>'),
+        video: svg('<rect x="3" y="6" width="12.5" height="12" rx="2.5"/><path d="m15.5 10.8 5-2.8v8l-5-2.8"/>'),
+        audio: svg('<path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>'),
+        archive: svg('<rect x="3.5" y="4.5" width="17" height="5" rx="1.5"/><path d="M5 9.5v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/><path d="M10 13h4"/>'),
+        sheet: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10M15 9.5v10"/>'),
+        send: svg('<path d="M4 12.5 20 5l-4.5 14-4-5.5L4 12.5Z"/><path d="m11.5 13.5 3.5-3.5"/>'),
+        check: svg('<circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.7 2.7 5.3-5.5"/>'),
+        alert: svg('<path d="M10.3 4.2 2.9 17a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4.5"/><path d="M12 17h.01"/>'),
+        inbox: svg('<path d="M4 13.5 6.2 5.8A2 2 0 0 1 8.1 4.5h7.8a2 2 0 0 1 1.9 1.3L20 13.5"/><path d="M4 13.5h4.2l1 2.2h5.6l1-2.2H20v3.8a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 17.3v-3.8Z"/>')
+      };
+
+      const EXTENSIONS = {
+        image: new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'heic', 'heif', 'avif', 'tif', 'tiff', 'ico']),
+        video: new Set(['mp4', 'mkv', 'avi', 'mov', 'wmv', 'webm', 'm4v', 'mpg', 'mpeg', 'ts', 'mts', '3gp']),
+        audio: new Set(['mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a', 'wma', 'opus', 'aiff']),
+        archive: new Set(['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'iso', 'cab']),
+        doc: new Set(['pdf', 'doc', 'docx', 'rtf', 'odt', 'txt', 'md', 'epub', 'fb2', 'ppt', 'pptx', 'odp', 'log']),
+        sheet: new Set(['xls', 'xlsx', 'csv', 'ods', 'numbers'])
+      };
+
+      function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = text;
+        return node;
+      }
+
+      function iconSpan(name, className) {
+        const span = el('span', className);
+        span.setAttribute('aria-hidden', 'true');
+        span.innerHTML = ICONS[name] || ICONS.file;
+        return span;
+      }
+
+      function categoryFor(item) {
+        if (item.kind === 'folder') return 'folder';
+        const name = String(item.name || '');
+        const dot = name.lastIndexOf('.');
+        if (dot <= 0 || dot === name.length - 1) return 'file';
+        const extension = name.slice(dot + 1).toLowerCase();
+        for (const [category, extensions] of Object.entries(EXTENSIONS)) {
+          if (extensions.has(extension)) return category;
+        }
+        return 'file';
+      }
+
+      function pluralize(count, one, few, many) {
+        const mod10 = count % 10;
+        const mod100 = count % 100;
+        if (mod10 === 1 && mod100 !== 11) return one;
+        if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+        return many;
+      }
+
+      function formatSize(bytes) {
+        if (typeof bytes !== 'number' || !isFinite(bytes) || bytes < 0) return 'размер неизвестен';
+        if (bytes === 0) return '0 Б';
+        const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+        const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+        const value = bytes / Math.pow(1024, index);
+        const digits = index === 0 ? 0 : value >= 100 ? 0 : value >= 10 ? 1 : 2;
+        return value.toLocaleString('ru-RU', { maximumFractionDigits: digits }) + ' ' + units[index];
+      }
+
+      async function adminFetch(url, options = {}) {
+        const headers = new Headers(options.headers || {});
+        headers.set('X-FileShare-Admin', '1');
+        if (!headers.has('Accept')) headers.set('Accept', 'application/json');
+        const response = await fetch(url, { ...options, headers, cache: 'no-store' });
+        if (!response.ok) {
+          const error = new Error('HTTP ' + response.status);
+          error.status = response.status;
+          throw error;
+        }
+        return response.json();
+      }
+
+      function buildState(options) {
+        const wrap = el('div', 'state' + (options.error ? ' is-error' : ''));
+        wrap.append(iconSpan(options.icon, 'state-icon'));
+        wrap.append(el('strong', null, options.title));
+        wrap.append(el('p', null, options.text));
+        if (options.actionLabel && options.onAction) {
+          const button = el('button', 'secondary-btn', options.actionLabel);
+          button.type = 'button';
+          button.addEventListener('click', options.onAction);
+          wrap.append(button);
+        }
+        return wrap;
+      }
+
+      function renderSiteLinks(links) {
+        const valid = links.filter((link) => link && link.url);
+        const key = JSON.stringify(valid);
+        if (key === state.renderedLinks) return;
+        state.renderedLinks = key;
+
+        siteLinks.replaceChildren();
+        if (valid.length === 0) {
+          siteLinks.append(el('p', 'inline-state', 'Ссылки пока недоступны.'));
+          return;
+        }
+        for (const link of valid) {
+          const url = String(link.url);
+          const anchor = el('a', 'site-link');
+          anchor.href = url;
+          anchor.target = '_blank';
+          anchor.rel = 'noopener';
+          anchor.append(el('strong', null, link.label || 'Страница для получателей'));
+          anchor.append(el('span', null, url));
+          anchor.append(el('small', null, link.local ? 'открывается на этом компьютере' : 'откройте на компьютере-получателе в браузере'));
+          siteLinks.append(anchor);
+        }
+      }
+
+      function renderNetworks(networks) {
+        const valid = networks.filter((network) => network && network.subnet);
+        const key = JSON.stringify(valid);
+        if (key === state.renderedNetworks) return;
+        state.renderedNetworks = key;
+
+        netInfo.replaceChildren();
+        if (valid.length === 0) {
+          netInfo.hidden = true;
+          return;
+        }
+        for (const network of valid) {
+          const chip = el('span', 'net-chip');
+          chip.append(el('strong', null, network.subnet));
+          chip.append(document.createTextNode(' · ' + (network.adapter || 'сеть')));
+          netInfo.append(chip);
+        }
+        netInfo.hidden = false;
+      }
+
+      function renderComputers() {
+        const count = state.computers.length;
+        if (count === 0) {
+          netCount.hidden = true;
+          netContent.replaceChildren(buildState({
+            icon: 'inbox',
+            title: 'Компьютеры не найдены',
+            text: 'Ни один компьютер не ответил в сетях этого ПК. Проверьте, что получатель включён и находится в той же сети; для отправки по SMB на нём должен быть открыт общий доступ к файлам (порт 445).'
+          }));
+          return;
+        }
+
+        netCount.textContent = count + ' ' + pluralize(count, 'компьютер', 'компьютера', 'компьютеров');
+        netCount.hidden = false;
+
+        const list = el('ul', 'pc-list');
+        for (const pc of state.computers) {
+          const selected = state.target !== null && state.target.ip === pc.ip;
+          const row = el('li', 'pc-item' + (selected ? ' is-selected' : '') + (!pc.smb ? ' is-unavailable' : ''));
+          row.append(iconSpan('monitor', 'pc-icon'));
+
+          const main = el('div', 'pc-main');
+          const title = el('div', 'pc-title');
+          const shortName = pc.name ? String(pc.name).split('.')[0] : pc.ip;
+          const heading = el('h3', null, shortName);
+          if (pc.name) heading.title = String(pc.name);
+          title.append(heading);
+          if (pc.smb) title.append(el('span', 'badge badge-ok', 'SMB'));
+          if (pc.ping) title.append(el('span', 'badge badge-muted', 'ping'));
+          if (!pc.smb) title.append(el('span', 'badge badge-off', 'SMB закрыт'));
+          main.append(title);
+
+          const meta = [pc.ip];
+          if (pc.adapter) meta.push(String(pc.adapter));
+          main.append(el('p', null, meta.join(' · ')));
+          row.append(main);
+
+          const button = el('button', 'select-btn' + (selected ? ' is-selected' : ''), selected ? 'Выбран' : 'Выбрать');
+          button.type = 'button';
+          if (!pc.smb) {
+            button.disabled = true;
+            button.textContent = 'Недоступен';
+            button.title = 'На этом ПК недоступен SMB (порт 445): отправка невозможна';
+          } else {
+            if (selected) button.setAttribute('aria-pressed', 'true');
+            button.addEventListener('click', () => selectComputer(pc));
+          }
+          row.append(button);
+          list.append(row);
+        }
+        netContent.replaceChildren(list);
+      }
+
+      function selectComputer(pc) {
+        if (!pc.smb) return;
+        state.target = { ip: pc.ip, name: pc.name ? String(pc.name).split('.')[0] : pc.ip };
+        sendResult.hidden = true;
+        renderComputers();
+        updateTarget();
+        updateSendState();
+        const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        sendPanel.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+        if (!sendBtn.disabled) {
+          sendBtn.focus({ preventScroll: true });
+        }
+      }
+
+      function updateTarget() {
+        if (state.target) {
+          targetChip.textContent = 'получатель: ' + state.target.name + ' · ' + state.target.ip;
+          targetChip.classList.add('is-active');
+        } else {
+          targetChip.textContent = 'получатель не выбран';
+          targetChip.classList.remove('is-active');
+        }
+      }
+
+      async function scan() {
+        if (state.scanning) return;
+        state.scanning = true;
+        scanBtn.disabled = true;
+        scanBtn.classList.add('is-loading');
+        netContent.setAttribute('aria-busy', 'true');
+        netCount.hidden = true;
+        netContent.replaceChildren(buildState({
+          icon: 'monitor',
+          title: 'Ищу компьютеры в сети…',
+          text: 'Проверяю адреса в подключённых сетях. Обычно это занимает несколько секунд.'
+        }));
+
+        try {
+          const data = await adminFetch('/api/admin/scan', { method: 'POST' });
+          state.computers = Array.isArray(data.computers) ? data.computers : [];
+          if (state.target && !state.computers.some((pc) => pc.ip === state.target.ip && pc.smb)) {
+            state.target = null;
+            updateTarget();
+          }
+          renderComputers();
+          updateSendState();
+        } catch (error) {
+          console.error('Не удалось выполнить поиск компьютеров:', error);
+          state.computers = [];
+          netContent.replaceChildren(buildState({
+            error: true,
+            icon: 'alert',
+            title: 'Не удалось выполнить поиск',
+            text: 'Проверьте, что сервер запущен, и попробуйте ещё раз.',
+            actionLabel: 'Повторить',
+            onAction: scan
+          }));
+        } finally {
+          state.scanning = false;
+          scanBtn.disabled = false;
+          scanBtn.classList.remove('is-loading');
+          netContent.setAttribute('aria-busy', 'false');
+        }
+      }
+
+      function renderItems() {
+        const count = state.items.length;
+        itemsCount.textContent = count + ' ' + pluralize(count, 'элемент', 'элемента', 'элементов');
+        itemsCount.hidden = count === 0;
+
+        const key = JSON.stringify(state.items);
+        if (key === state.renderedItems) return;
+        state.renderedItems = key;
+
+        itemsList.replaceChildren();
+        if (count === 0) {
+          itemsList.append(el('p', 'inline-state', 'Нет файлов для передачи. Загрузите файл в блоке выше или запустите сервер с нужными путями.'));
+          state.selectedItemId = null;
+          return;
+        }
+
+        if (state.selectedItemId === null || !state.items.some((item) => item.id === state.selectedItemId)) {
+          state.selectedItemId = state.items[0].id;
+        }
+
+        for (const item of state.items) {
+          const row = el('div', 'share-row');
+
+          const label = el('label', 'share-option');
+          const input = document.createElement('input');
+          input.type = 'radio';
+          input.name = 'share-item';
+          input.value = String(item.id);
+          input.checked = item.id === state.selectedItemId;
+
+          const category = categoryFor(item);
+          const main = el('span', 'share-main');
+          main.append(el('strong', null, item.name));
+          const isFolder = item.kind === 'folder';
+          const metaText = isFolder ? 'Папка · копируется целиком' : 'Файл · ' + formatSize(item.size);
+          const meta = el('span', 'share-meta', metaText);
+          meta.title = metaText;
+          main.append(meta);
+
+          label.append(input, iconSpan(category, 'item-icon tone-' + category), main);
+          row.append(label);
+
+          const remove = el('button', 'remove-btn', 'Убрать');
+          remove.type = 'button';
+          remove.title = 'Убрать из списка передачи (сам файл на диске останется)';
+          remove.addEventListener('click', () => removeItem(item, remove));
+          row.append(remove);
+
+          itemsList.append(row);
+        }
+      }
+
+      async function removeItem(item, button) {
+        if (button.disabled) return;
+        button.disabled = true;
+        try {
+          await adminFetch('/api/admin/remove', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ itemId: item.id })
+          });
+          sendResult.hidden = true;
+          await loadOverview(false);
+        } catch (error) {
+          console.error('Не удалось убрать элемент:', error);
+          button.disabled = false;
+          window.alert('Не удалось убрать элемент из списка: ' + error.message);
+        }
+      }
+
+      function updateSendState() {
+        let label;
+        if (state.sending) label = 'Копирую…';
+        else if (state.selectedItemId === null) label = 'Выберите файл в блоке 2';
+        else if (!state.target) label = 'Сначала выберите компьютер';
+        else label = 'Отправить на ' + state.target.name;
+
+        sendBtn.disabled = !(state.target && state.selectedItemId !== null && !state.sending);
+        sendBtn.replaceChildren();
+        if (state.sending) {
+          const spinner = el('span', 'spinner');
+          spinner.setAttribute('aria-hidden', 'true');
+          sendBtn.append(spinner);
+        } else {
+          sendBtn.append(iconSpan('send', 'btn-icon'));
+        }
+        sendBtn.append(el('span', null, label));
+        sendBtn.setAttribute('aria-busy', state.sending ? 'true' : 'false');
+      }
+
+      function showResult(data, target, itemName) {
+        const ok = Boolean(data && data.ok);
+        sendResult.className = 'result ' + (ok ? 'is-ok' : 'is-fail');
+        sendResult.replaceChildren();
+
+        const head = el('div', 'result-head');
+        head.append(iconSpan(ok ? 'check' : 'alert', 'result-icon'));
+        head.append(el('span', null, ok ? 'Готово' : 'Не удалось отправить'));
+        sendResult.append(head);
+        sendResult.append(el('p', null, (data && data.message) || (ok ? 'Файл отправлен.' : 'Неизвестная ошибка.')));
+
+        if (ok) {
+          const path = data.targetPath || data.destinationUnc;
+          if (path) {
+            const line = el('p');
+            line.append(document.createTextNode('На том ПК: '));
+            line.append(el('code', null, path));
+            sendResult.append(line);
+          }
+
+          const summary = [];
+          if (typeof data.filesCopied === 'number') {
+            summary.push(pluralize(data.filesCopied, 'файл', 'файла', 'файлов') + ': ' + data.filesCopied);
+          }
+          if (typeof data.bytesCopied === 'number' && data.bytesCopied > 0) {
+            summary.push(formatSize(data.bytesCopied));
+          }
+          if (summary.length > 0) {
+            sendResult.append(el('p', 'result-meta', summary.join(' · ')));
+          }
+
+          if (Array.isArray(data.skipped) && data.skipped.length > 0) {
+            sendResult.append(el('p', 'result-warning', 'Пропущено (' + data.skipped.length + '):'));
+            const list = el('ul');
+            for (const skipped of data.skipped.slice(0, 8)) {
+              list.append(el('li', null, String(skipped)));
+            }
+            if (data.skipped.length > 8) {
+              list.append(el('li', null, '…и ещё ' + (data.skipped.length - 8)));
+            }
+            sendResult.append(list);
+          }
+        } else if (data && data.detail) {
+          sendResult.append(el('p', 'result-detail', 'Подробности: ' + data.detail));
+        }
+
+        sendResult.hidden = false;
+      }
+
+      async function send() {
+        if (state.sending || !state.target || state.selectedItemId === null) return;
+        const target = state.target;
+        const item = state.items.find((entry) => entry.id === state.selectedItemId);
+        if (!item) return;
+
+        state.sending = true;
+        sendResult.hidden = true;
+        sendPanel.setAttribute('aria-busy', 'true');
+        updateSendState();
+
+        try {
+          const data = await adminFetch('/api/admin/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              itemId: item.id,
+              host: target.ip,
+              destination: destInput.value.trim() || null
+            })
+          });
+          showResult(data, target, item.name);
+        } catch (error) {
+          console.error('Не удалось выполнить отправку:', error);
+          showResult({
+            ok: false,
+            message: error.status === 404
+              ? 'Панель доступна только на компьютере с сервером (localhost).'
+              : 'Не удалось выполнить отправку: ' + error.message
+          }, target, item.name);
+        } finally {
+          state.sending = false;
+          sendPanel.setAttribute('aria-busy', 'false');
+          updateSendState();
+        }
+      }
+
+      let uploadActive = false;
+      let pollTimer = null;
+
+      function setAutoStatus(text) {
+        autoStatus.textContent = ' · ' + text;
+      }
+
+      function enqueueUploadFiles(fileList) {
+        const files = Array.from(fileList || []);
+        if (files.length === 0) return;
+
+        uploadList.hidden = false;
+        for (const file of files) {
+          const item = el('li', 'upload-item');
+
+          const head = el('div', 'upload-item-head');
+          const name = el('span', 'upload-item-name', file.name || 'файл');
+          name.title = file.name || '';
+          const status = el('span', 'upload-item-status', 'В очереди · ' + formatSize(file.size));
+          head.append(name, status);
+
+          const bar = el('div', 'upload-bar');
+          const fill = el('span', 'upload-bar-fill');
+          bar.append(fill);
+
+          item.append(head, bar);
+          uploadList.append(item);
+          uploadQueue.push({ file, item, status, fill });
+        }
+
+        pumpUploadQueue();
+      }
+
+      function pumpUploadQueue() {
+        if (uploadActive) return;
+        const next = uploadQueue.shift();
+        if (!next) {
+          state.uploading = false;
+          return;
+        }
+
+        uploadActive = true;
+        state.uploading = true;
+        uploadAdminFile(next);
+      }
+
+      function uploadAdminFile(entry) {
+        const { file, item, status, fill } = entry;
+        const xhr = new XMLHttpRequest();
+
+        const finish = (stateName, text) => {
+          item.classList.add(stateName === 'done' ? 'is-done' : 'is-error');
+          status.textContent = text;
+          fill.style.width = '100%';
+          uploadActive = false;
+          pumpUploadQueue();
+        };
+
+        xhr.open('POST', '/api/admin/upload', true);
+        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+        xhr.setRequestHeader('X-FileShare-Admin', '1');
+        xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name || 'file'));
+
+        xhr.upload.addEventListener('progress', (event) => {
+          if (!event.lengthComputable) return;
+          const percent = Math.min(100, Math.round((event.loaded / event.total) * 100));
+          fill.style.width = percent + '%';
+          status.textContent = 'Отправка… ' + percent + '%';
+        });
+
+        xhr.addEventListener('load', () => {
+          let data = null;
+          try {
+            data = JSON.parse(xhr.responseText);
+          } catch (error) {
+            data = null;
+          }
+
+          if (xhr.status >= 200 && xhr.status < 300 && data && data.ok) {
+            const savedName = typeof data.name === 'string' && data.name ? data.name : file.name;
+            const savedSize = typeof data.size === 'number' ? data.size : file.size;
+            if (data.shared) {
+              finish('done', 'Готово · ' + formatSize(savedSize) + (savedName !== file.name ? ' · ' + savedName : ''));
+            } else {
+              finish('error', 'Сохранён, но не добавлен: ' + (data.error || 'неизвестная ошибка'));
+            }
+            loadOverview(true);
+            return;
+          }
+
+          const message = data && typeof data.error === 'string' && data.error
+            ? data.error
+            : 'Ошибка сервера (HTTP ' + xhr.status + ')';
+          finish('error', 'Ошибка: ' + message);
+        });
+
+        xhr.addEventListener('error', () => finish('error', 'Ошибка сети'));
+        xhr.addEventListener('abort', () => finish('error', 'Отправка отменена'));
+
+        item.classList.add('is-uploading');
+        status.textContent = 'Отправка… 0%';
+        fill.style.width = '0%';
+        xhr.send(file);
+      }
+
+      function openUploadPicker() {
+        fileInput.click();
+      }
+
+      dropzone.addEventListener('click', (event) => {
+        if (event.target !== fileInput) openUploadPicker();
+      });
+
+      chooseUploadBtn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        openUploadPicker();
+      });
+
+      fileInput.addEventListener('change', () => {
+        enqueueUploadFiles(fileInput.files);
+        fileInput.value = '';
+      });
+
+      ['dragenter', 'dragover'].forEach((type) => {
+        dropzone.addEventListener(type, (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          dropzone.classList.add('is-dragover');
+        });
+      });
+
+      dropzone.addEventListener('dragleave', (event) => {
+        if (!dropzone.contains(event.relatedTarget)) {
+          dropzone.classList.remove('is-dragover');
+        }
+      });
+
+      dropzone.addEventListener('drop', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        dropzone.classList.remove('is-dragover');
+        if (event.dataTransfer) {
+          enqueueUploadFiles(event.dataTransfer.files);
+        }
+      });
+
+      window.addEventListener('dragover', (event) => {
+        event.preventDefault();
+      });
+
+      window.addEventListener('drop', (event) => {
+        event.preventDefault();
+      });
+
+      async function loadOverview(silent = false) {
+        try {
+          const data = await adminFetch('/api/admin/overview');
+          if (data.hostName) hostName.textContent = data.hostName;
+          if (typeof data.port === 'number') {
+            state.port = data.port;
+            footerText.textContent = 'Панель доступна только на этом компьютере: http://localhost:' + data.port + '/admin';
+          }
+          if (data.uploadDirectory) {
+            uploadDirPath.textContent = data.uploadDirectory;
+            uploadDirPath.title = data.uploadDirectory;
+          }
+
+          state.items = Array.isArray(data.items) ? data.items : [];
+          renderItems();
+          renderSiteLinks(Array.isArray(data.links) ? data.links : []);
+          renderNetworks(Array.isArray(data.networks) ? data.networks : []);
+          updateSendState();
+
+          if (!state.scanning) setAutoStatus('обновлено в ' + new Date().toLocaleTimeString('ru-RU'));
+        } catch (error) {
+          console.error('Не удалось загрузить сводку:', error);
+          if (silent) {
+            setAutoStatus('нет связи с сервером');
+            return;
+          }
+
+          setAutoStatus(error.status === 404 ? 'панель недоступна' : 'ошибка загрузки');
+          itemsList.replaceChildren(el('p', 'inline-state is-error',
+            error.status === 404
+              ? 'Панель доступна только на компьютере с сервером (localhost).'
+              : 'Не удалось загрузить список файлов. Нажмите «Обновить всё».'));
+        }
+      }
+
+      async function refreshAll() {
+        if (refreshAllBtn.disabled) return;
+        refreshAllBtn.disabled = true;
+        refreshAllBtn.classList.add('is-loading');
+        setAutoStatus('обновляю…');
+        try {
+          await Promise.all([loadOverview(false), scan()]);
+        } finally {
+          refreshAllBtn.disabled = false;
+          refreshAllBtn.classList.remove('is-loading');
+        }
+      }
+
+      async function shutdownServer() {
+        if (!window.confirm('Остановить сервер и закрыть FileShareServer? Получатели потеряют доступ к файлам.')) {
+          return;
+        }
+
+        shutdownBtn.disabled = true;
+        try {
+          await adminFetch('/api/admin/shutdown', { method: 'POST' });
+          if (pollTimer !== null) {
+            window.clearInterval(pollTimer);
+            pollTimer = null;
+          }
+          setAutoStatus('сервер остановлен');
+
+          const panel = el('section', 'panel');
+          const stateBox = el('div', 'state');
+          stateBox.append(iconSpan('check', 'state-icon'));
+          stateBox.append(el('strong', null, 'Сервер остановлен'));
+          stateBox.append(el('p', null, 'Программа FileShareServer завершила работу. Эту вкладку можно закрыть.'));
+          panel.append(stateBox);
+          document.querySelector('main').replaceChildren(panel);
+        } catch (error) {
+          shutdownBtn.disabled = false;
+          window.alert('Не удалось остановить сервер: ' + error.message);
+        }
+      }
+
+      scanBtn.addEventListener('click', scan);
+      sendBtn.addEventListener('click', send);
+      refreshAllBtn.addEventListener('click', refreshAll);
+      shutdownBtn.addEventListener('click', shutdownServer);
+      destInput.addEventListener('input', () => { sendResult.hidden = true; });
+      itemsList.addEventListener('change', (event) => {
+        const input = event.target;
+        if (!(input instanceof HTMLInputElement) || input.name !== 'share-item') return;
+        state.selectedItemId = Number(input.value);
+        sendResult.hidden = true;
+        updateSendState();
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') loadOverview(true);
+      });
+
+      loadOverview(false);
+      scan();
+      pollTimer = window.setInterval(() => {
+        if (document.visibilityState === 'visible' && !state.sending) {
+          loadOverview(true);
+        }
+      }, 4000);
+    })();
+  </script>
+</body>
+</html>
