@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Net;
@@ -56,6 +55,11 @@ public static class SmbSender
     private const int ResourceTypeDisk = 1;
     private const int ConnectTemporary = 0x00000004;
     private const int ErrorSessionCredentialConflict = 1219;
+    private const int ErrorOperationAborted = 995;
+    private const int ErrorRequestAborted = 1235;
+    private const uint CopyProgressContinue = 0;
+    private const uint CopyProgressCancel = 1;
+    private const uint CopyFileFailIfExists = 0x00000001;
     private static readonly TimeSpan SmbProbeTimeout = TimeSpan.FromSeconds(2.5);
 
     private static readonly EnumerationOptions EnumerationOptions = new()
@@ -138,37 +142,38 @@ public static class SmbSender
                 reporter.SetTotals(totalBytes, totalFiles);
                 reporter.SetPhase("copy", $"Копирую папку «{sourceName}»…");
 
-                var destinationFolder = GetUniquePath(destination.Unc, sourceName, isDirectory: true);
-                int files;
-                long bytes;
-                List<string> skipped;
+                // Сначала копируем во временную папку на том же диске, и только после успеха
+                // переименовываем в итоговую: при ошибке или отмене не остаётся битой папки.
+                var stagingFolder = Path.Combine(destination.Unc, ".~fs-" + Guid.NewGuid().ToString("N"));
                 try
                 {
-                    (files, bytes, skipped) = await CopyDirectoryAsync(
-                        item.FullPath, destinationFolder, reporter, cancellationToken);
-                }
-                catch (OperationCanceledException)
-                {
-                    // Отмена пользователем: не оставляем на том ПК недокопированную папку.
-                    TryDeleteDirectory(destinationFolder);
-                    throw;
-                }
+                    var (files, bytes, skipped) = await CopyDirectoryAsync(
+                        item.FullPath, stagingFolder, reporter, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var destinationFolder = MoveToUniquePath(stagingFolder, destination.Unc, sourceName, isDirectory: true);
 
-                var message = $"Папка «{sourceName}» отправлена на {hostText}.";
-                if (skipped.Count > 0)
-                {
-                    message += $" Часть файлов пропущена ({skipped.Count}).";
-                }
+                    var message = $"Папка «{sourceName}» отправлена на {hostText}.";
+                    if (skipped.Count > 0)
+                    {
+                        message += $" Часть файлов пропущена ({skipped.Count}).";
+                    }
 
-                return new SmbSendOutcome(
-                    true,
-                    message,
-                    destinationFolder,
-                    CombineTarget(destination.LocalPath, Path.GetFileName(destinationFolder)),
-                    files,
-                    bytes,
-                    skipped,
-                    null);
+                    return new SmbSendOutcome(
+                        true,
+                        message,
+                        destinationFolder,
+                        CombineTarget(destination.LocalPath, Path.GetFileName(destinationFolder)),
+                        files,
+                        bytes,
+                        skipped,
+                        null);
+                }
+                finally
+                {
+                    // После успешного переноса временной папки уже нет, а при ошибке или
+                    // отмене удаляем её вместе с недокопированными файлами.
+                    TryDeleteDirectory(stagingFolder);
+                }
             }
             else
             {
@@ -182,41 +187,49 @@ public static class SmbSender
                     return Failure($"Не удалось прочитать файл «{item.Name}»: {ex.Message}");
                 }
 
-                reporter.SetTotals(source.Length, 1);
+                long sourceLength;
+                try
+                {
+                    sourceLength = source.Length;
+                }
+                finally
+                {
+                    await source.DisposeAsync();
+                }
+
+                reporter.SetTotals(sourceLength, 1);
                 reporter.SetPhase("copy", $"Копирую файл «{sourceName}»…");
                 reporter.SetCurrentFile(sourceName);
 
-                await using (source)
+                // Файл пишется во временное имя и переименовывается только после полного копирования,
+                // поэтому при обрыве или отмене итоговый файл на том ПК не остаётся повреждённым.
+                var tempFile = Path.Combine(destination.Unc, ".~fs-" + Guid.NewGuid().ToString("N") + ".part");
+                string destinationFile;
+                long bytes;
+                try
                 {
-                    var destinationFile = GetUniquePath(destination.Unc, sourceName, isDirectory: false);
-                    long bytes;
-                    try
-                    {
-                        await using (var target = OpenDestination(destinationFile))
-                        {
-                            await CopyStreamAsync(source, target, reporter, cancellationToken);
-                            bytes = target.Length;
-                        }
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        TryDeleteFile(destinationFile);
-                        throw;
-                    }
-
-                    reporter.FileCompleted();
-                    TrySetLastWriteTime(destinationFile, item.FullPath);
-
-                    return new SmbSendOutcome(
-                        true,
-                        $"Файл «{sourceName}» отправлен на {hostText}.",
-                        destinationFile,
-                        CombineTarget(destination.LocalPath, Path.GetFileName(destinationFile)),
-                        1,
-                        bytes,
-                        [],
-                        null);
+                    bytes = await CopyFileExAsync(item.FullPath, tempFile, reporter, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    destinationFile = MoveToUniquePath(tempFile, destination.Unc, sourceName, isDirectory: false);
                 }
+                catch
+                {
+                    TryDeleteFile(tempFile);
+                    throw;
+                }
+
+                reporter.FileCompleted();
+                TrySetLastWriteTime(destinationFile, item.FullPath);
+
+                return new SmbSendOutcome(
+                    true,
+                    $"Файл «{sourceName}» отправлен на {hostText}.",
+                    destinationFile,
+                    CombineTarget(destination.LocalPath, Path.GetFileName(destinationFile)),
+                    1,
+                    bytes,
+                    [],
+                    null);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -691,10 +704,11 @@ public static class SmbSender
                     var relativeName = GetRelativeName(sourceRoot, file.FullName);
                     reporter.SetCurrentFile(relativeName);
 
-                    FileStream source;
+                    // Проверяем, что исходный файл можно открыть на чтение: занятые файлы
+                    // пропускаем, как и раньше, не прерывая копирование всей папки.
                     try
                     {
-                        source = OpenSource(file.FullName);
+                        await using var probe = OpenSource(file.FullName);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
                     {
@@ -704,21 +718,7 @@ public static class SmbSender
                     }
 
                     var destinationFile = Path.Combine(destinationDirectory, file.Name);
-                    try
-                    {
-                        await using (source)
-                        {
-                            await using var target = OpenDestination(destinationFile);
-                            await CopyStreamAsync(source, target, reporter, cancellationToken);
-                            bytes += target.Length;
-                        }
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        TryDeleteFile(destinationFile);
-                        throw;
-                    }
-
+                    bytes += await CopyFileExAsync(file.FullName, destinationFile, reporter, cancellationToken);
                     TrySetLastWriteTime(destinationFile, file.FullName);
                     files++;
                     reporter.FileCompleted();
@@ -734,33 +734,149 @@ public static class SmbSender
         return (files, bytes, skipped);
     }
 
-    private static async Task CopyStreamAsync(
-        FileStream source,
-        FileStream target,
-        ProgressReporter reporter,
+    /// <summary>
+    /// Копирует файл средствами Windows (CopyFileEx) — так же быстро, как Проводник, с прогрессом
+    /// и отменой. Файл назначения должен ещё не существовать (CopyFileFailIfExists).
+    /// </summary>
+    internal static Task<long> CopyFileExWithProgressAsync(
+        string sourcePath,
+        string destinationPath,
+        Action<long>? onBytes,
         CancellationToken cancellationToken)
     {
-        var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
-        try
+        return Task.Run(() =>
         {
-            while (true)
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var cancelFlag = new int[1];
+            var cancelPin = GCHandle.Alloc(cancelFlag, GCHandleType.Pinned);
+            long lastTransferred = 0;
+            CopyProgressRoutine callback = (_, totalBytesTransferred, _, _, _, _, _, _, _) =>
             {
-                var read = await source.ReadAsync(buffer.AsMemory(0, BufferSize), cancellationToken);
-                if (read <= 0)
+                if (cancellationToken.IsCancellationRequested)
                 {
-                    break;
+                    return CopyProgressCancel;
                 }
 
-                await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                reporter.AddBytes(read);
-            }
+                var delta = totalBytesTransferred - lastTransferred;
+                if (delta > 0)
+                {
+                    lastTransferred = totalBytesTransferred;
+                    if (onBytes is not null)
+                    {
+                        try
+                        {
+                            onBytes(delta);
+                        }
+                        catch
+                        {
+                            // Ошибка подписчика прогресса не должна прерывать копирование.
+                        }
+                    }
+                }
 
-            await target.FlushAsync(cancellationToken);
-        }
-        finally
+                return CopyProgressContinue;
+            };
+
+            try
+            {
+                using var registration = cancellationToken.Register(static state =>
+                {
+                    var flag = (int[])state!;
+                    Volatile.Write(ref flag[0], 1);
+                }, cancelFlag);
+
+                var ok = CopyFileExW(
+                    sourcePath,
+                    destinationPath,
+                    callback,
+                    IntPtr.Zero,
+                    cancelPin.AddrOfPinnedObject(),
+                    CopyFileFailIfExists);
+                if (!ok)
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        throw new OperationCanceledException(cancellationToken);
+                    }
+
+                    var error = Marshal.GetLastWin32Error();
+                    if (error is ErrorRequestAborted or ErrorOperationAborted)
+                    {
+                        throw new OperationCanceledException(cancellationToken);
+                    }
+
+                    var systemMessage = new Win32Exception(error).Message;
+                    throw new IOException(
+                        $"Не удалось скопировать файл: {systemMessage} (код {error}).",
+                        new Win32Exception(error));
+                }
+
+                long actual;
+                try
+                {
+                    actual = new FileInfo(destinationPath).Length;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    actual = lastTransferred;
+                }
+
+                if (actual > lastTransferred && onBytes is not null)
+                {
+                    try
+                    {
+                        onBytes(actual - lastTransferred);
+                    }
+                    catch
+                    {
+                    }
+                }
+
+                return actual;
+            }
+            finally
+            {
+                cancelPin.Free();
+                GC.KeepAlive(callback);
+            }
+        }, cancellationToken);
+    }
+
+    private static Task<long> CopyFileExAsync(
+        string sourcePath,
+        string destinationPath,
+        ProgressReporter reporter,
+        CancellationToken cancellationToken) =>
+        CopyFileExWithProgressAsync(sourcePath, destinationPath, reporter.AddBytes, cancellationToken);
+
+    private static string MoveToUniquePath(string tempPath, string destinationDirectory, string sourceName, bool isDirectory)
+    {
+        IOException? lastError = null;
+        for (var attempt = 0; attempt < 10; attempt++)
         {
-            ArrayPool<byte>.Shared.Return(buffer);
+            var destination = GetUniquePath(destinationDirectory, sourceName, isDirectory);
+            try
+            {
+                if (isDirectory)
+                {
+                    Directory.Move(tempPath, destination);
+                }
+                else
+                {
+                    File.Move(tempPath, destination);
+                }
+
+                return destination;
+            }
+            catch (IOException ex) when (File.Exists(destination) || Directory.Exists(destination))
+            {
+                // Имя успели занять параллельно — пробуем следующее свободное.
+                lastError = ex;
+            }
         }
+
+        throw lastError ?? new IOException("Не удалось подобрать свободное имя для файла или папки.");
     }
 
     private static async Task<bool> IsSmbReachableAsync(IPAddress host, CancellationToken cancellationToken)
@@ -785,10 +901,6 @@ public static class SmbSender
 
     private static FileStream OpenSource(string path) =>
         new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, BufferSize,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
-
-    private static FileStream OpenDestination(string path) =>
-        new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
 
     private static string GetUniquePath(string directory, string name, bool isDirectory)
@@ -876,12 +988,22 @@ public static class SmbSender
     {
         try
         {
-            if (File.Exists(path))
+            if (!File.Exists(path))
             {
-                File.Delete(path);
+                return;
             }
+
+            try
+            {
+                File.SetAttributes(path, FileAttributes.Normal);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+
+            File.Delete(path);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
         }
     }
@@ -890,10 +1012,29 @@ public static class SmbSender
     {
         try
         {
-            if (Directory.Exists(path))
+            if (!Directory.Exists(path))
             {
-                Directory.Delete(path, recursive: true);
+                return;
             }
+
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        File.SetAttributes(file, FileAttributes.Normal);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+            }
+
+            Directory.Delete(path, recursive: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
@@ -942,7 +1083,7 @@ public static class SmbSender
             Emit(force: true);
         }
 
-        public void AddBytes(int count)
+        public void AddBytes(long count)
         {
             var first = BytesCopied == 0;
             BytesCopied += count;
@@ -1011,6 +1152,28 @@ public static class SmbSender
         public string? lpComment;
         public string? lpProvider;
     }
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate uint CopyProgressRoutine(
+        long totalFileSize,
+        long totalBytesTransferred,
+        long streamSize,
+        long streamBytesTransferred,
+        uint streamNumber,
+        uint callbackReason,
+        IntPtr sourceFile,
+        IntPtr destinationFile,
+        IntPtr data);
+
+    [DllImport("kernel32.dll", EntryPoint = "CopyFileExW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CopyFileExW(
+        string existingFileName,
+        string newFileName,
+        CopyProgressRoutine progressRoutine,
+        IntPtr data,
+        IntPtr cancel,
+        uint copyFlags);
 
     [DllImport("mpr.dll", EntryPoint = "WNetAddConnection2W", CharSet = CharSet.Unicode)]
     private static extern int WNetAddConnection2W(

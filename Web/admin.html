@@ -669,9 +669,31 @@
       background: var(--hint-bg);
     }
 
+    .upload-file-row.is-selected { border-color: var(--accent-ring); background: var(--accent-soft); }
     .upload-file-row .item-icon { width: 34px; height: 34px; border-radius: 10px; }
     .upload-file-row .remove-btn { border-radius: 10px; min-height: 34px; }
+    .upload-file-row .select-btn {
+      flex: none;
+      min-height: 34px;
+      padding: 0 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-solid);
+      color: var(--text);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+    }
+    .upload-file-row .select-btn:hover { border-color: var(--accent-ring); background: var(--surface-hover); }
+    .upload-file-row .select-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .upload-file-row .select-btn.is-selected { border-color: var(--accent); background: var(--accent); color: #fff; }
+    .upload-file-row .select-btn.is-selected:hover { border-color: var(--accent-hover); background: var(--accent-hover); }
     .upload-file-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .send-picked { margin: -4px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
+    .send-picked strong { color: var(--text); font-weight: 650; }
     .upload-file-name { font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
     .upload-file-meta { margin-top: 1px; color: var(--muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 
@@ -742,6 +764,7 @@
     .remote-name { font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
     .remote-meta { margin-top: 1px; color: var(--muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
     .remote-actions { display: flex; align-items: center; justify-content: flex-end; gap: 5px; flex-wrap: wrap; }
+    .remote-download-actions { display: flex; justify-content: flex-end; }
 
     .mini-btn {
       min-height: 32px;
@@ -1265,6 +1288,8 @@
 
           <p class="field-hint">Папка и логин сохраняются автоматически и видны после перезагрузки страницы. Учётные данные используются для подключения к сетевой папке напрямую — заранее открывать её в Проводнике не нужно. Если оставить папку пустой, файл попадёт в «Загрузки» пользователя на том ПК или в общую папку Users\Public\Downloads.</p>
 
+          <p class="send-picked" id="sendPicked">Файл не выбран — выберите его в блоке 2.</p>
+
           <div class="send-actions">
             <button type="button" class="primary-btn" id="sendBtn" disabled>
               <span>Сначала выберите компьютер</span>
@@ -1289,12 +1314,24 @@
               <h3>Файлы в папке на том компьютере</h3>
               <button type="button" class="secondary-btn" id="browseSmbBtn" disabled>Показать файлы</button>
             </div>
-            <p class="field-hint">После успешного подключения здесь появится список всех файлов в папке назначения. Файлы и папки можно переименовать или удалить, а текстовые файлы — открыть и изменить содержимое.</p>
+            <p class="field-hint">После успешного подключения здесь появится список всех файлов в папке назначения. Файлы можно скачать на сервер (в папку приёма), переименовать или удалить, а текстовые файлы — открыть и изменить содержимое.</p>
             <div class="remote-path-row" id="remotePathRow" hidden>
               <span>Папка:</span>
               <code id="remoteFolderPath"></code>
               <button type="button" class="mini-btn" id="remoteUpBtn" hidden>Наверх</button>
             </div>
+            <div class="send-progress" id="remoteDownloadProgress" hidden role="status" aria-live="polite">
+              <div class="send-progress-head">
+                <span id="remoteDownloadTitle">Скачивание…</span>
+                <strong id="remoteDownloadPercent"></strong>
+              </div>
+              <div class="send-progress-bar"><span id="remoteDownloadFill"></span></div>
+              <div class="send-progress-meta" id="remoteDownloadMeta">Скачано 0 Б</div>
+              <div class="remote-download-actions">
+                <button type="button" class="mini-btn danger" id="cancelRemoteDownloadBtn">Отменить скачивание</button>
+              </div>
+            </div>
+            <div class="result" id="remoteDownloadResult" role="status" aria-live="polite" hidden></div>
             <div id="remoteContent" aria-live="polite">
               <p class="inline-state">Сначала выберите компьютер в блоке 3, затем нажмите «Показать файлы».</p>
             </div>
@@ -1398,6 +1435,7 @@
       const uploadList = document.getElementById('uploadList');
       const shutdownBtn = document.getElementById('shutdownBtn');
       const cancelSendBtn = document.getElementById('cancelSendBtn');
+      const sendPicked = document.getElementById('sendPicked');
       const uploadedFilesCount = document.getElementById('uploadedFilesCount');
       const uploadedFilesList = document.getElementById('uploadedFilesList');
       const deleteUploadFolderBtn = document.getElementById('deleteUploadFolderBtn');
@@ -1406,6 +1444,13 @@
       const remoteFolderPath = document.getElementById('remoteFolderPath');
       const remoteUpBtn = document.getElementById('remoteUpBtn');
       const remoteContent = document.getElementById('remoteContent');
+      const remoteDownloadProgress = document.getElementById('remoteDownloadProgress');
+      const remoteDownloadTitle = document.getElementById('remoteDownloadTitle');
+      const remoteDownloadPercent = document.getElementById('remoteDownloadPercent');
+      const remoteDownloadFill = document.getElementById('remoteDownloadFill');
+      const remoteDownloadMeta = document.getElementById('remoteDownloadMeta');
+      const cancelRemoteDownloadBtn = document.getElementById('cancelRemoteDownloadBtn');
+      const remoteDownloadResult = document.getElementById('remoteDownloadResult');
       const editorModal = document.getElementById('editorModal');
       const editorFilePath = document.getElementById('editorFilePath');
       const editorText = document.getElementById('editorText');
@@ -1435,6 +1480,11 @@
         remoteRelativePath: '',
         remoteEntries: [],
         remoteEditing: null,
+        remoteDownloading: false,
+        remoteDownloadCancelling: false,
+        remoteDownloadId: null,
+        remoteDownloadAbort: null,
+        remoteDownloadStartedAt: 0,
         renderedLinks: null,
         renderedItems: null,
         renderedNetworks: null
@@ -1737,7 +1787,11 @@
         itemsCount.textContent = count + ' ' + pluralize(count, 'элемент', 'элемента', 'элементов');
         itemsCount.hidden = count === 0;
 
-        const key = JSON.stringify(state.items);
+        if (state.selectedItemId !== null && !state.items.some((item) => item.id === state.selectedItemId)) {
+          state.selectedItemId = null;
+        }
+
+        const key = JSON.stringify({ items: state.items, selected: state.selectedItemId });
         if (key === state.renderedItems) return;
         state.renderedItems = key;
 
@@ -1746,10 +1800,6 @@
           itemsList.append(el('p', 'inline-state', 'Нет файлов для передачи. Загрузите файл в блоке выше или запустите сервер с нужными путями.'));
           state.selectedItemId = null;
           return;
-        }
-
-        if (state.selectedItemId === null || !state.items.some((item) => item.id === state.selectedItemId)) {
-          state.selectedItemId = state.items[0].id;
         }
 
         for (const item of state.items) {
@@ -1823,7 +1873,9 @@
 
         for (const file of files) {
           const category = categoryFor({ name: file.name, kind: 'file' });
-          const row = el('div', 'upload-file-row');
+          const itemId = resolveUploadedItemId(file);
+          const isSelected = itemId !== null && itemId === state.selectedItemId;
+          const row = el('div', 'upload-file-row' + (isSelected ? ' is-selected' : ''));
           row.append(iconSpan(category, 'item-icon tone-' + category));
 
           const main = el('div', 'upload-file-main');
@@ -1837,6 +1889,15 @@
           main.append(meta);
           row.append(main);
 
+          const select = el('button', 'select-btn' + (isSelected ? ' is-selected' : ''), isSelected ? 'Выбран' : 'Выбрать');
+          select.type = 'button';
+          select.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+          select.title = isSelected
+            ? 'Файл выбран для отправки — нажмите, чтобы снять выбор'
+            : 'Выбрать этот файл для отправки в блоке 4';
+          select.addEventListener('click', () => selectUploadedFile(file, select));
+          row.append(select);
+
           const remove = el('button', 'remove-btn', 'Удалить');
           remove.type = 'button';
           remove.title = 'Удалить файл с диска и убрать из раздачи';
@@ -1844,6 +1905,64 @@
           row.append(remove);
           uploadedFilesList.append(row);
         }
+      }
+
+      function resolveUploadedItemId(file) {
+        if (typeof file.itemId === 'number') {
+          if (state.items.length === 0 || state.items.some((item) => item.id === file.itemId)) {
+            return file.itemId;
+          }
+        }
+        const match = state.items.find((item) => item.name === file.name);
+        return match ? match.id : null;
+      }
+
+      async function selectUploadedFile(file, button) {
+        if (state.sending) return;
+        const currentId = resolveUploadedItemId(file);
+        if (currentId !== null && state.selectedItemId === currentId) {
+          state.selectedItemId = null;
+          sendResult.hidden = true;
+          renderItems();
+          renderUploadedFiles();
+          updateSendState();
+          return;
+        }
+
+        let itemId = currentId;
+        if (itemId === null) {
+          if (button) button.disabled = true;
+          try {
+            const data = await adminFetch('/api/admin/upload-share', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name: file.name })
+            });
+            if (!data || !data.ok) {
+              throw new Error((data && data.error) || 'Не удалось добавить файл в список для отправки.');
+            }
+            state.selectedItemId = typeof data.itemId === 'number' ? data.itemId : null;
+            sendResult.hidden = true;
+            await loadOverview(false);
+            if (state.selectedItemId !== null) {
+              renderItems();
+              renderUploadedFiles();
+              updateSendState();
+            }
+            return;
+          } catch (error) {
+            console.error('Не удалось выбрать загруженный файл:', error);
+            if (button) button.disabled = false;
+            window.alert('Не удалось выбрать файл: ' + error.message);
+            return;
+          }
+        }
+
+        state.selectedItemId = itemId;
+        sendResult.hidden = true;
+        renderItems();
+        renderUploadedFiles();
+        updateSendState();
       }
 
       async function deleteUploadedFile(file, button) {
@@ -1896,6 +2015,17 @@
       }
 
       function updateSendState() {
+        const selectedItem = state.selectedItemId === null
+          ? null
+          : state.items.find((item) => item.id === state.selectedItemId) || null;
+        sendPicked.replaceChildren();
+        if (selectedItem) {
+          sendPicked.append(document.createTextNode('Выбранный файл: '));
+          sendPicked.append(el('strong', null, selectedItem.name));
+        } else {
+          sendPicked.textContent = 'Файл не выбран — нажмите «Выбрать» у нужного файла в блоке 2.';
+        }
+
         let label;
         if (state.sending) label = 'Копирую…';
         else if (state.selectedItemId === null) label = 'Выберите файл в блоке 2';
@@ -1927,6 +2057,11 @@
         state.remoteRelativePath = '';
         state.remoteFolderUnc = null;
         remotePathRow.hidden = true;
+        if (!state.remoteDownloading) {
+          remoteDownloadProgress.hidden = true;
+          remoteDownloadResult.hidden = true;
+          remoteDownloadResult.replaceChildren();
+        }
         remoteContent.replaceChildren(el(
           'p',
           'inline-state',
@@ -2008,6 +2143,10 @@
           if (entry.isDirectory) {
             actions.append(makeMiniButton('Открыть', () => loadRemoteFiles(entry.relativePath)));
           } else {
+            const download = makeMiniButton('Скачать на сервер', () => downloadRemoteEntry(entry));
+            download.title = 'Скачать файл на этот компьютер в папку приёма';
+            download.disabled = state.remoteDownloading;
+            actions.append(download);
             actions.append(makeMiniButton('Изменить', () => openRemoteEditor(entry)));
           }
           actions.append(makeMiniButton('Переименовать', () => renameRemoteEntry(entry)));
@@ -2024,6 +2163,240 @@
         button.type = 'button';
         button.addEventListener('click', onClick);
         return button;
+      }
+
+      function updateRemoteDownloadProgress(progress) {
+        if (!progress) return;
+        remoteDownloadProgress.hidden = false;
+
+        const bytes = Number(progress.bytesCopied) || 0;
+        const total = Number(progress.totalBytes) || 0;
+        const phaseNames = {
+          connecting: 'Подключение',
+          prepare: 'Подготовка',
+          copy: 'Скачивание',
+          done: 'Готово'
+        };
+        const phaseName = phaseNames[progress.phase] || 'Скачивание';
+        const detail = progress.message || '';
+        remoteDownloadTitle.textContent = detail ? phaseName + ' · ' + detail : phaseName;
+
+        if (total > 0) {
+          const percent = Math.max(0, Math.min(100, Math.floor((bytes / total) * 100)));
+          remoteDownloadProgress.classList.remove('is-indeterminate');
+          remoteDownloadFill.style.width = percent + '%';
+          remoteDownloadPercent.textContent = percent + '%';
+        } else {
+          remoteDownloadProgress.classList.add('is-indeterminate');
+          remoteDownloadFill.style.width = '';
+          remoteDownloadPercent.textContent = '';
+        }
+
+        const parts = [];
+        let amount = 'Скачано ' + formatSize(bytes);
+        if (total > 0) amount += ' из ' + formatSize(total);
+        parts.push(amount);
+        if (state.remoteDownloadStartedAt > 0) {
+          const seconds = (performance.now() - state.remoteDownloadStartedAt) / 1000;
+          if (seconds > 0.2 && bytes > 0) {
+            parts.push(formatSize(Math.round(bytes / seconds)) + '/с');
+          }
+        }
+        remoteDownloadMeta.textContent = parts.join(' · ');
+      }
+
+      function showRemoteDownloadResult(data, entry) {
+        const ok = Boolean(data && data.ok);
+        const cancelled = Boolean(data && data.cancelled);
+        remoteDownloadResult.className = 'result ' + (ok ? 'is-ok' : cancelled ? 'is-cancelled' : 'is-fail');
+        remoteDownloadResult.replaceChildren();
+
+        const head = el('div', 'result-head');
+        head.append(iconSpan(ok ? 'check' : 'alert', 'result-icon'));
+        head.append(el('span', null, ok ? 'Файл скачан на сервер' : cancelled ? 'Скачивание отменено' : 'Не удалось скачать файл'));
+        remoteDownloadResult.append(head);
+        remoteDownloadResult.append(el('p', null, (data && data.message) || (ok
+          ? 'Файл сохранён в папку приёма.'
+          : cancelled ? 'Скачивание отменено.' : 'Неизвестная ошибка.')));
+
+        if (ok) {
+          const parts = [];
+          if (data.savedName) parts.push('Имя на сервере: «' + data.savedName + '»');
+          if (typeof data.size === 'number' && data.size > 0) parts.push(formatSize(data.size));
+          if (parts.length > 0) remoteDownloadResult.append(el('p', 'result-meta', parts.join(' · ')));
+          remoteDownloadResult.append(el('p', null, 'Файл добавлен в список файлов для передачи в блоке 2.'));
+        } else if (!cancelled) {
+          if (data && data.needsCredentials) {
+            remoteDownloadResult.append(el('p', null, 'Введите логин и пароль учётной записи того компьютера в полях выше.'));
+          }
+          if (data && data.detail) {
+            remoteDownloadResult.append(el('p', 'result-detail', 'Подробности: ' + data.detail));
+          }
+        }
+
+        remoteDownloadResult.hidden = false;
+      }
+
+      async function downloadRemoteEntry(entry) {
+        if (!entry || entry.isDirectory || state.remoteDownloading || !state.target) return;
+        const base = smbRequestBase();
+        const downloadId = createSendId();
+
+        state.remoteDownloading = true;
+        state.remoteDownloadCancelling = false;
+        state.remoteDownloadId = downloadId;
+        state.remoteDownloadStartedAt = performance.now();
+        remoteDownloadResult.hidden = true;
+        remoteDownloadResult.replaceChildren();
+        remoteDownloadProgress.hidden = false;
+        remoteDownloadProgress.classList.add('is-indeterminate');
+        remoteDownloadTitle.textContent = 'Подготовка…';
+        remoteDownloadPercent.textContent = '';
+        remoteDownloadFill.style.width = '';
+        remoteDownloadMeta.textContent = 'Скачано ' + formatSize(0);
+        cancelRemoteDownloadBtn.hidden = false;
+        cancelRemoteDownloadBtn.disabled = false;
+        cancelRemoteDownloadBtn.textContent = 'Отменить скачивание';
+        renderRemoteFiles();
+        updateRemoteControls();
+
+        const controller = new AbortController();
+        state.remoteDownloadAbort = controller;
+
+        const finish = (outcome) => {
+          if (!state.remoteDownloading || state.remoteDownloadId !== downloadId) return;
+          state.remoteDownloading = false;
+          state.remoteDownloadCancelling = false;
+          state.remoteDownloadId = null;
+          state.remoteDownloadAbort = null;
+          state.remoteDownloadStartedAt = 0;
+          remoteDownloadProgress.hidden = true;
+          cancelRemoteDownloadBtn.hidden = true;
+          cancelRemoteDownloadBtn.disabled = false;
+          cancelRemoteDownloadBtn.textContent = 'Отменить скачивание';
+          if (state.remoteLoaded) renderRemoteFiles();
+          updateRemoteControls();
+          showRemoteDownloadResult(outcome, entry);
+          if (outcome && outcome.ok) {
+            if (smbRemember.checked && smbPassword.value) smbPassword.value = '';
+            loadOverview(true);
+          } else if (outcome && outcome.needsCredentials) {
+            focusCredentialField();
+          }
+        };
+
+        try {
+          const response = await fetch('/api/admin/smb/download', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/x-ndjson',
+              'X-FileShare-Admin': '1'
+            },
+            body: JSON.stringify({ ...base, path: entry.relativePath, downloadId }),
+            signal: controller.signal,
+            cache: 'no-store'
+          });
+
+          if (response.status === 404) {
+            finish({ ok: false, message: 'Панель доступна только на компьютере с сервером (localhost).' });
+            return;
+          }
+          if (!response.ok) {
+            let message = 'HTTP ' + response.status;
+            try {
+              const body = await response.json();
+              if (body && typeof body.error === 'string' && body.error) message = body.error;
+              else if (body && typeof body.message === 'string' && body.message) message = body.message;
+            } catch (parseError) {
+              // Ответ может быть не JSON.
+            }
+            finish({ ok: false, message });
+            return;
+          }
+          if (!response.body || typeof response.body.getReader !== 'function') {
+            finish({ ok: false, message: 'Браузер не поддерживает потоковый ответ сервера.' });
+            return;
+          }
+
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let pending = '';
+          let finalOutcome = null;
+          const processLine = (line) => {
+            const trimmed = line.trim();
+            if (!trimmed) return;
+            try {
+              const event = JSON.parse(trimmed);
+              if (event && event.type === 'progress') {
+                updateRemoteDownloadProgress(event.progress);
+              } else if (event && event.type === 'result') {
+                finalOutcome = event.outcome || null;
+              }
+            } catch (error) {
+              console.error('Некорректный ответ сервера при скачивании:', error);
+            }
+          };
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            pending += decoder.decode(value, { stream: true });
+            let newline;
+            while ((newline = pending.indexOf('\n')) >= 0) {
+              processLine(pending.slice(0, newline));
+              pending = pending.slice(newline + 1);
+            }
+          }
+          pending += decoder.decode();
+          if (pending.trim()) processLine(pending);
+
+          const wasCancelling = state.remoteDownloadCancelling;
+          let outcome = finalOutcome;
+          if (!outcome) {
+            outcome = { ok: false, message: 'Сервер не вернул результат скачивания.' };
+          }
+          if (wasCancelling && !outcome.ok && !outcome.cancelled) {
+            outcome = { ...outcome, cancelled: true, message: 'Скачивание отменено.' };
+          }
+          finish(outcome);
+        } catch (error) {
+          if (state.remoteDownloadCancelling || (error && error.name === 'AbortError')) {
+            finish({ ok: false, cancelled: true, message: 'Скачивание отменено.' });
+          } else {
+            console.error('Не удалось скачать файл SMB:', error);
+            finish({ ok: false, message: 'Не удалось скачать файл: ' + (error && error.message ? error.message : String(error)) });
+          }
+        }
+      }
+
+      async function cancelRemoteDownload() {
+        if (!state.remoteDownloading || state.remoteDownloadCancelling) return;
+        state.remoteDownloadCancelling = true;
+        cancelRemoteDownloadBtn.disabled = true;
+        cancelRemoteDownloadBtn.textContent = 'Отменяю…';
+
+        const downloadId = state.remoteDownloadId;
+        const controller = state.remoteDownloadAbort;
+        try {
+          await adminFetch('/api/admin/smb/download/cancel', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ downloadId })
+          });
+        } catch (error) {
+          console.warn('Не удалось запросить отмену скачивания:', error);
+        }
+
+        window.setTimeout(() => {
+          if (state.remoteDownloading && state.remoteDownloadId === downloadId && controller) {
+            try {
+              controller.abort();
+            } catch (abortError) {
+              // Запрос уже завершён.
+            }
+          }
+        }, 4000);
       }
 
       async function loadRemoteFiles(relativePath = '') {
@@ -2720,12 +3093,11 @@
             applySmbSettings(data.smb);
           }
 
+          state.items = Array.isArray(data.items) ? data.items : [];
+          renderItems();
           state.uploadedFiles = Array.isArray(data.uploadedFiles) ? data.uploadedFiles : [];
           state.uploadFolderExists = Boolean(data.uploadFolderExists);
           renderUploadedFiles();
-
-          state.items = Array.isArray(data.items) ? data.items : [];
-          renderItems();
           renderSiteLinks(Array.isArray(data.links) ? data.links : []);
           renderNetworks(Array.isArray(data.networks) ? data.networks : []);
           updateSendState();
@@ -2794,6 +3166,7 @@
       deleteUploadFolderBtn.addEventListener('click', deleteUploadFolder);
       browseSmbBtn.addEventListener('click', () => loadRemoteFiles(state.remoteLoaded ? state.remoteRelativePath : ''));
       remoteUpBtn.addEventListener('click', () => loadRemoteFiles(remoteParentPath(state.remoteRelativePath)));
+      cancelRemoteDownloadBtn.addEventListener('click', cancelRemoteDownload);
       editorCancelBtn.addEventListener('click', closeRemoteEditor);
       editorCloseBtn.addEventListener('click', closeRemoteEditor);
       editorSaveBtn.addEventListener('click', saveRemoteEditor);
@@ -2817,6 +3190,8 @@
         if (!(input instanceof HTMLInputElement) || input.name !== 'share-item') return;
         state.selectedItemId = Number(input.value);
         sendResult.hidden = true;
+        renderItems();
+        renderUploadedFiles();
         updateSendState();
       });
 

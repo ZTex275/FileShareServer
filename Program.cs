@@ -77,6 +77,17 @@ internal static class Program
 
     private static int RunWebUi(CliOptions options)
     {
+        using var singleInstance = SingleInstanceLock.TryAcquire();
+        if (singleInstance is null)
+        {
+            if (!options.NoBrowser)
+            {
+                SingleInstanceLock.NotifyExistingInstance();
+            }
+
+            return 0;
+        }
+
         var catalog = BuildCatalog(options);
         if (catalog is null)
         {

@@ -58,9 +58,21 @@ public sealed record AdminSmbRequest(
     string? Content = null,
     string? Encoding = null);
 
+public sealed record AdminSmbDownloadRequest(
+    string? Host,
+    string? Destination,
+    string? Username,
+    string? Password,
+    string? Path = null,
+    string? DownloadId = null);
+
+public sealed record AdminSmbDownloadCancelRequest(string? DownloadId);
+
 public sealed record AdminRemoveRequest(int ItemId);
 
 public sealed record AdminUploadDeleteRequest(string? Name);
+
+public sealed record AdminUploadShareResponse(bool Ok, int? ItemId, string? Name, string? Error);
 
 public sealed record AdminUploadResponse(bool Ok, string? Name, long Size, bool Shared, string? Error);
 
@@ -75,6 +87,7 @@ public static class AdminApi
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly SemaphoreSlim ScanLock = new(1, 1);
     private static readonly ConcurrentDictionary<string, CancellationTokenSource> ActiveSends = new();
+    private static readonly ConcurrentDictionary<string, CancellationTokenSource> ActiveDownloads = new();
 
     public static bool IsLocalRequest(HttpContext context)
     {
@@ -332,6 +345,52 @@ public static class AdminApi
             RemoveSharesUnder(catalog, fullPath, isExactPath: true);
             AppStateStore.Default.RemoveUploadedShare(fullPath);
             return Results.Json(new { ok = true });
+        });
+
+        app.MapPost("/api/admin/upload-share", async (HttpContext context) =>
+        {
+            if (!IsAdminRequest(context))
+            {
+                return Results.NotFound();
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+
+            var request = await ReadJsonAsync<AdminUploadDeleteRequest>(context);
+            if (request is null || string.IsNullOrWhiteSpace(request.Name))
+            {
+                return Results.Json(new AdminUploadShareResponse(false, null, null, "Некорректный запрос."));
+            }
+
+            var name = request.Name.Trim();
+            if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                name.Contains('\\') ||
+                name.Contains('/') ||
+                name is "." or "..")
+            {
+                return Results.Json(new AdminUploadShareResponse(false, null, null, "Недопустимое имя файла."));
+            }
+
+            var directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(uploads.DirectoryPath));
+            var fullPath = Path.GetFullPath(Path.Combine(directory, name));
+            if (!string.Equals(Path.GetDirectoryName(fullPath), directory, StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.Json(new AdminUploadShareResponse(false, null, null, "Недопустимое имя файла."));
+            }
+
+            if (!File.Exists(fullPath))
+            {
+                return Results.Json(new AdminUploadShareResponse(false, null, null, "Файл больше не существует в папке приёма."));
+            }
+
+            var status = catalog.TryAdd(fullPath, out var item, out var error);
+            if (status == AddShareStatus.Invalid || item is null)
+            {
+                return Results.Json(new AdminUploadShareResponse(false, null, null, error ?? "Не удалось добавить файл в раздачу."));
+            }
+
+            AppStateStore.Default.RecordUploadedShare(uploads.DirectoryPath, item.FullPath);
+            return Results.Json(new AdminUploadShareResponse(true, item.Id, item.Name, null));
         });
 
         app.MapPost("/api/admin/upload-folder-delete", (HttpContext context) =>
@@ -778,6 +837,167 @@ public static class AdminApi
                 return Results.Empty;
             }
         });
+
+        app.MapPost("/api/admin/smb/download", async (HttpContext context) =>
+        {
+            if (!IsAdminRequest(context))
+            {
+                return Results.NotFound();
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+            var request = await ReadJsonAsync<AdminSmbDownloadRequest>(context);
+            if (request is null || !TryResolveHost(request.Host, out var host))
+            {
+                return await WriteSmbDownloadErrorAsync(context, "Укажите IP-адрес компьютера в локальной сети.");
+            }
+
+            var downloadId = string.IsNullOrWhiteSpace(request.DownloadId)
+                ? Guid.NewGuid().ToString("N")
+                : request.DownloadId.Trim();
+            var downloadCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            ActiveDownloads[downloadId] = downloadCts;
+            Task<SmbDownloadOutcome>? downloadTask = null;
+
+            try
+            {
+                context.Response.ContentType = "application/x-ndjson; charset=utf-8";
+                var cancellationToken = downloadCts.Token;
+                var channel = Channel.CreateUnbounded<SmbDownloadProgress>(new UnboundedChannelOptions
+                {
+                    SingleReader = true,
+                    SingleWriter = false,
+                });
+
+                var password = ResolveSmbPassword(request);
+                downloadTask = Task.Run(() =>
+                {
+                    try
+                    {
+                        try
+                        {
+                            return SmbBrowser.DownloadFile(
+                                host,
+                                request.Destination,
+                                request.Username,
+                                password,
+                                request.Path,
+                                uploads.DirectoryPath,
+                                progress => channel.Writer.TryWrite(progress),
+                                cancellationToken);
+                        }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                        {
+                            return new SmbDownloadOutcome(false, "Скачивание отменено.", Cancelled: true);
+                        }
+                    }
+                    finally
+                    {
+                        channel.Writer.TryComplete();
+                    }
+                }, CancellationToken.None);
+
+                try
+                {
+                    await foreach (var progress in channel.Reader.ReadAllAsync(context.RequestAborted))
+                    {
+                        await WriteNdjsonAsync(context, new { type = "progress", progress }, context.RequestAborted);
+                    }
+
+                    SmbDownloadOutcome outcome;
+                    try
+                    {
+                        outcome = await downloadTask;
+                    }
+                    catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+                    {
+                        return Results.Empty;
+                    }
+                    catch (Exception ex)
+                    {
+                        outcome = new SmbDownloadOutcome(
+                            false,
+                            $"Не удалось скачать файл: {ex.Message}",
+                            Detail: ex.Message);
+                    }
+
+                    if (outcome.Ok && !string.IsNullOrEmpty(outcome.SavedPath))
+                    {
+                        var status = catalog.TryAdd(outcome.SavedPath, out var item, out var addError);
+                        if (status is AddShareStatus.Added or AddShareStatus.Duplicate && item is not null)
+                        {
+                            AppStateStore.Default.RecordUploadedShare(uploads.DirectoryPath, outcome.SavedPath);
+                            outcome = outcome with { ItemId = item.Id };
+                        }
+                        else if (status == AddShareStatus.Invalid)
+                        {
+                            outcome = outcome with { Detail = addError };
+                        }
+                    }
+
+                    await WriteNdjsonAsync(context, new { type = "result", outcome }, context.RequestAborted);
+                    return Results.Empty;
+                }
+                catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+                {
+                    return Results.Empty;
+                }
+                catch (IOException)
+                {
+                    return Results.Empty;
+                }
+            }
+            finally
+            {
+                if (ActiveDownloads.TryGetValue(downloadId, out var currentCts) && ReferenceEquals(currentCts, downloadCts))
+                {
+                    ActiveDownloads.TryRemove(downloadId, out _);
+                }
+
+                if (downloadTask is null)
+                {
+                    downloadCts.Dispose();
+                }
+                else
+                {
+                    _ = downloadTask.ContinueWith(
+                        _ => downloadCts.Dispose(),
+                        CancellationToken.None,
+                        TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default);
+                }
+            }
+        });
+
+        app.MapPost("/api/admin/smb/download/cancel", async (HttpContext context) =>
+        {
+            if (!IsAdminRequest(context))
+            {
+                return Results.NotFound();
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+            var request = await ReadJsonAsync<AdminSmbDownloadCancelRequest>(context);
+            if (request is null || string.IsNullOrWhiteSpace(request.DownloadId))
+            {
+                return Results.Json(new { ok = false, error = "Некорректный запрос." }, statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            if (ActiveDownloads.TryGetValue(request.DownloadId.Trim(), out var cts))
+            {
+                try
+                {
+                    cts.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+
+                return Results.Json(new { ok = true });
+            }
+
+            return Results.Json(new { ok = false, error = "Скачивание уже завершено." });
+        });
     }
 
     private static List<AdminUploadedFileDto> GetUploadedFiles(string directory, ShareCatalog catalog)
@@ -855,6 +1075,11 @@ public static class AdminApi
             ? AppStateStore.Default.GetSavedSmbPassword(request.Username)
             : request.Password;
 
+    private static string? ResolveSmbPassword(AdminSmbDownloadRequest request) =>
+        string.IsNullOrEmpty(request.Password)
+            ? AppStateStore.Default.GetSavedSmbPassword(request.Username)
+            : request.Password;
+
     private static async Task<T?> ReadJsonAsync<T>(HttpContext context)
     {
         try
@@ -887,6 +1112,30 @@ public static class AdminApi
                 {
                     type = "result",
                     outcome = new SmbSendOutcome(false, message, null, null, 0, 0, [], null),
+                },
+                context.RequestAborted);
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+        }
+        catch (IOException)
+        {
+        }
+
+        return Results.Empty;
+    }
+
+    private static async Task<IResult> WriteSmbDownloadErrorAsync(HttpContext context, string message)
+    {
+        context.Response.ContentType = "application/x-ndjson; charset=utf-8";
+        try
+        {
+            await WriteNdjsonAsync(
+                context,
+                new
+                {
+                    type = "result",
+                    outcome = new SmbDownloadOutcome(false, message),
                 },
                 context.RequestAborted);
         }

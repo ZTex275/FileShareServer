@@ -8,8 +8,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>FileShareServer</RootNamespace>
     <AssemblyName>FileShareServer</AssemblyName>
-    <Version>1.5.0</Version>
+    <Version>1.6.0</Version>
     <Product>FileShareServer</Product>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <Description>Простая передача файлов и папок по локальной сети через браузер.</Description>
     <!-- Приложение запускается только через Kestrel; IIS и статические веб-ресурсы не используются. -->
     <PublishIISAssets>false</PublishIISAssets>
@@ -20,6 +21,7 @@
     <!-- Веб-интерфейс вшит в exe, чтобы опубликованный сервер был одним файлом. -->
     <EmbeddedResource Include="Web\index.html" LogicalName="FileShareServer.Web.index.html" />
     <EmbeddedResource Include="Web\admin.html" LogicalName="FileShareServer.Web.admin.html" />
+    <EmbeddedResource Include="app.ico" LogicalName="FileShareServer.app.ico" />
   </ItemGroup>
 
 </Project>

@@ -108,14 +108,7 @@ public sealed class MainForm : Form
         KeyPreview = true;
         AllowDrop = true;
         DoubleBuffered = true;
-        try
-        {
-            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        }
-        catch (Exception ex) when (ex is IOException or ArgumentException or System.Security.SecurityException)
-        {
-            // Значок не критичен для работы окна.
-        }
+        Icon = AppIcon.LoadWindow();
 
         DragEnter += DragEnterHandler;
         DragDrop += DragDropHandler;

@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Net;
 using System.Text;
 
@@ -32,6 +34,24 @@ public sealed record SmbOperationOutcome(
     string Message,
     bool NeedsCredentials = false,
     string? Detail = null);
+
+public sealed record SmbDownloadProgress(
+    string Phase,
+    string? Message,
+    long BytesCopied,
+    long TotalBytes,
+    string? FileName);
+
+public sealed record SmbDownloadOutcome(
+    bool Ok,
+    string Message,
+    string? SavedName = null,
+    string? SavedPath = null,
+    long Size = 0,
+    int? ItemId = null,
+    bool NeedsCredentials = false,
+    string? Detail = null,
+    bool Cancelled = false);
 
 /// <summary>
 /// Просмотр и управление файлами в сетевой папке SMB: список, переименование,
@@ -468,6 +488,260 @@ public static class SmbBrowser
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                 }
+            }
+        }
+    }
+
+    public static SmbDownloadOutcome DownloadFile(
+        IPAddress host,
+        string? destination,
+        string? username,
+        string? password,
+        string? relativePath,
+        string localDirectory,
+        Action<SmbDownloadProgress>? onProgress,
+        CancellationToken cancellationToken)
+    {
+        var reporter = new DownloadProgressReporter(onProgress);
+        reporter.SetPhase("connecting", $"Подключаюсь к {host}…");
+
+        var connection = SmbSender.ResolveAndConnect(
+            host,
+            destination,
+            username,
+            password,
+            createDirectoryIfMissing: false,
+            onPhase: (phase, message) => reporter.SetPhase(phase, message ?? string.Empty),
+            cancellationToken);
+        if (!connection.Ok || connection.Target is null)
+        {
+            return new SmbDownloadOutcome(
+                false,
+                connection.Message,
+                NeedsCredentials: connection.NeedsCredentials,
+                Detail: connection.Detail);
+        }
+
+        if (!TryResolvePath(connection.Target.Unc, relativePath, out var fullPath, out var normalized, out var pathError))
+        {
+            return new SmbDownloadOutcome(false, pathError!);
+        }
+
+        if (normalized.Length == 0 || Directory.Exists(fullPath))
+        {
+            return new SmbDownloadOutcome(false, "Скачать на сервер можно только файл, а не папку.");
+        }
+
+        if (!File.Exists(fullPath))
+        {
+            return new SmbDownloadOutcome(false, $"Файл «{normalized}» не найден.");
+        }
+
+        var sourceName = Path.GetFileName(fullPath);
+        reporter.SetFileName(sourceName);
+        reporter.SetPhase("prepare", $"Проверяю «{sourceName}»…");
+
+        long totalBytes = 0;
+        try
+        {
+            totalBytes = new FileInfo(fullPath).Length;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        reporter.SetTotals(totalBytes);
+
+        try
+        {
+            Directory.CreateDirectory(localDirectory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return new SmbDownloadOutcome(
+                false,
+                $"Не удалось создать папку приёма «{localDirectory}»: {ex.Message}",
+                Detail: ex.Message);
+        }
+
+        var tempPath = Path.Combine(localDirectory, ".~fs-" + Guid.NewGuid().ToString("N") + ".part");
+        try
+        {
+            reporter.SetPhase("copy", $"Скачиваю «{sourceName}»…");
+            var copied = SmbSender.CopyFileExWithProgressAsync(
+                fullPath,
+                tempPath,
+                reporter.AddBytes,
+                cancellationToken).GetAwaiter().GetResult();
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var sanitizedName = UploadStore.SanitizeFileName(sourceName);
+            var finalPath = MoveToUniqueLocalFile(tempPath, localDirectory, sanitizedName);
+            TrySetLastWriteTime(finalPath, fullPath);
+
+            var savedName = Path.GetFileName(finalPath);
+            long size;
+            try
+            {
+                size = new FileInfo(finalPath).Length;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                size = copied;
+            }
+
+            reporter.SetPhase("done", $"Файл «{sourceName}» скачан.");
+            var message = string.Equals(savedName, sourceName, StringComparison.Ordinal)
+                ? $"Файл «{sourceName}» скачан на сервер."
+                : $"Файл «{sourceName}» скачан на сервер как «{savedName}».";
+            return new SmbDownloadOutcome(true, message, savedName, finalPath, size);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return new SmbDownloadOutcome(
+                false,
+                $"Нет доступа к файлу «{normalized}». Укажите логин и пароль с правами чтения.",
+                NeedsCredentials: true,
+                Detail: ex.Message);
+        }
+        catch (IOException ex) when (ex.InnerException is Win32Exception { NativeErrorCode: 5 })
+        {
+            return new SmbDownloadOutcome(
+                false,
+                $"Нет доступа к файлу «{normalized}». Укажите логин и пароль с правами чтения.",
+                NeedsCredentials: true,
+                Detail: ex.Message);
+        }
+        catch (Exception ex) when (ex is IOException or System.Security.SecurityException or ArgumentException or NotSupportedException)
+        {
+            return new SmbDownloadOutcome(false, $"Не удалось скачать «{normalized}»: {ex.Message}", Detail: ex.Message);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    private static string MoveToUniqueLocalFile(string tempPath, string directory, string fileName)
+    {
+        var stem = Path.GetFileNameWithoutExtension(fileName);
+        var extension = Path.GetExtension(fileName);
+
+        for (var index = 0; index < 100000; index++)
+        {
+            var candidate = index == 0 ? fileName : $"{stem} ({index}){extension}";
+            var path = Path.Combine(directory, candidate);
+            try
+            {
+                File.Move(tempPath, path);
+                return path;
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                // Имя уже занято — пробуем следующий номер.
+            }
+        }
+
+        throw new IOException("Не удалось подобрать свободное имя для файла в папке приёма.");
+    }
+
+    private static void TrySetLastWriteTime(string targetPath, string sourcePath)
+    {
+        try
+        {
+            File.SetLastWriteTimeUtc(targetPath, File.GetLastWriteTimeUtc(sourcePath));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+        }
+    }
+
+    private sealed class DownloadProgressReporter
+    {
+        private readonly Action<SmbDownloadProgress>? _sink;
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private long _lastEmitMs = -1000;
+        private string _phase = "prepare";
+        private string? _message;
+        private string? _fileName;
+
+        public DownloadProgressReporter(Action<SmbDownloadProgress>? sink)
+        {
+            _sink = sink;
+        }
+
+        public long BytesCopied { get; private set; }
+        public long TotalBytes { get; private set; }
+
+        public void SetPhase(string phase, string? message)
+        {
+            _phase = phase;
+            _message = message;
+            Emit(force: true);
+        }
+
+        public void SetFileName(string? fileName)
+        {
+            _fileName = fileName;
+        }
+
+        public void SetTotals(long totalBytes)
+        {
+            TotalBytes = Math.Max(0, totalBytes);
+            Emit(force: true);
+        }
+
+        public void AddBytes(long count)
+        {
+            var first = BytesCopied == 0;
+            BytesCopied += count;
+            if (TotalBytes > 0 && BytesCopied > TotalBytes)
+            {
+                TotalBytes = BytesCopied;
+            }
+
+            Emit(force: first);
+        }
+
+        private void Emit(bool force)
+        {
+            if (_sink is null)
+            {
+                return;
+            }
+
+            var now = _clock.ElapsedMilliseconds;
+            if (!force && now - _lastEmitMs < 120)
+            {
+                return;
+            }
+
+            _lastEmitMs = now;
+            try
+            {
+                _sink(new SmbDownloadProgress(
+                    _phase,
+                    _message,
+                    BytesCopied,
+                    TotalBytes,
+                    _fileName));
+            }
+            catch
+            {
+                // Ошибка подписчика прогресса не должна прерывать скачивание.
             }
         }
     }
