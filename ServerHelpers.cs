@@ -8,9 +8,35 @@ namespace FileShareServer;
 /// <summary>Сетевые и HTTP-вспомогательные функции.</summary>
 public static class ServerHelpers
 {
+    private const byte PreferredLastOctet = 87;
+
     public sealed record LanEndpoint(string Url, string Adapter, int Priority);
 
     public sealed record SiteLink(string Label, string Url, bool Local);
+
+    /// <summary>Относительный путь файла из заголовка загрузки (X-File-Path или X-File-Name).</summary>
+    public static string? ReadUploadPath(HttpContext context)
+    {
+        var header = context.Request.Headers["X-File-Path"].ToString();
+        if (string.IsNullOrWhiteSpace(header))
+        {
+            header = context.Request.Headers["X-File-Name"].ToString();
+        }
+
+        if (string.IsNullOrWhiteSpace(header))
+        {
+            return null;
+        }
+
+        try
+        {
+            return Uri.UnescapeDataString(header);
+        }
+        catch (UriFormatException)
+        {
+            return header;
+        }
+    }
 
     /// <summary>Ссылки на страницу скачивания: сетевые адреса для получателей и localhost для этого ПК.</summary>
     public static IReadOnlyList<SiteLink> GetSiteLinks(int port)
@@ -83,10 +109,32 @@ public static class ServerHelpers
             .GroupBy(item => item.Ip, StringComparer.Ordinal)
             .Select(group => group.First())
             .Select(item => new LanEndpoint($"http://{item.Ip}:{port}/", item.Adapter, GetAddressPriority(item.Ip)))
-            .OrderBy(item => item.Priority)
+            .OrderBy(item => HasPreferredLastOctet(item.Url) ? 0 : 1)
+            .ThenBy(item => item.Priority)
             .ThenBy(item => item.Adapter, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(item => item.Url, StringComparer.Ordinal)
             .ToList();
+    }
+
+    private static bool HasPreferredLastOctet(string url)
+    {
+        var host = url;
+        var schemeIndex = host.IndexOf("://", StringComparison.Ordinal);
+        if (schemeIndex >= 0)
+        {
+            host = host[(schemeIndex + 3)..];
+        }
+
+        var colonIndex = host.IndexOf(':');
+        if (colonIndex >= 0)
+        {
+            host = host[..colonIndex];
+        }
+
+        var parts = host.Split('.');
+        return parts.Length == 4 &&
+               byte.TryParse(parts[3], out var last) &&
+               last == PreferredLastOctet;
     }
 
     public static long? GetFileSizeOrNull(string path)

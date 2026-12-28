@@ -868,13 +868,21 @@
     .dropzone-text strong { display: block; font-size: 14px; font-weight: 650; }
     .dropzone-text span { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; }
 
+    .dropzone-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-left: auto;
+    }
+
     .upload-pick-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 7px;
       min-height: 38px;
-      margin-left: auto;
+      margin-left: 0;
       padding: 0 15px;
       border: 0;
       border-radius: 11px;
@@ -892,6 +900,20 @@
     .upload-pick-btn:hover { background: var(--accent-hover); transform: translateY(-1px); }
     .upload-pick-btn:focus-visible { outline: 3px solid var(--accent-ring); outline-offset: 2px; }
     .upload-pick-btn svg { width: 15px; height: 15px; flex: none; }
+
+    .upload-pick-btn.is-secondary {
+      border: 1px solid var(--border-strong);
+      background: var(--surface-solid);
+      color: var(--text);
+      box-shadow: none;
+    }
+
+    .upload-pick-btn.is-secondary:hover {
+      border-color: var(--accent-ring);
+      background: var(--surface-hover);
+      color: var(--text);
+      box-shadow: none;
+    }
 
     .upload-list {
       display: flex;
@@ -1087,6 +1109,7 @@
       .state { padding: 32px 18px 38px; }
       .target-chip { max-width: 100%; }
       .dropzone { padding: 14px; }
+      .dropzone-actions { width: 100%; }
       .upload-pick-btn { width: 100%; margin-left: 0; }
       .field-grid { grid-template-columns: 1fr; }
       .share-row { flex-direction: column; }
@@ -1189,6 +1212,7 @@
         <div class="send-body">
           <div class="dropzone" id="dropzone">
             <input type="file" id="fileInput" multiple hidden>
+            <input type="file" id="folderInput" webkitdirectory multiple hidden>
             <div class="dropzone-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 16V4m0 0 4.2 4.2M12 4 7.8 8.2"/>
@@ -1196,22 +1220,31 @@
               </svg>
             </div>
             <div class="dropzone-text">
-              <strong>Перетащите файлы сюда</strong>
-              <span>или выберите один или несколько файлов на этом компьютере</span>
+              <strong>Перетащите файлы или папки сюда</strong>
+              <span>или выберите файлы либо папку на этом компьютере</span>
             </div>
-            <button type="button" class="upload-pick-btn" id="chooseUploadBtn">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 16V4m0 0 4.2 4.2M12 4 7.8 8.2"/>
-                <path d="M4.5 16.5v1.8a2.2 2.2 0 0 0 2.2 2.2h10.6a2.2 2.2 0 0 0 2.2-2.2v-1.8"/>
-              </svg>
-              <span>Выбрать файлы</span>
-            </button>
+            <div class="dropzone-actions">
+              <button type="button" class="upload-pick-btn" id="chooseUploadBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 16V4m0 0 4.2 4.2M12 4 7.8 8.2"/>
+                  <path d="M4.5 16.5v1.8a2.2 2.2 0 0 0 2.2 2.2h10.6a2.2 2.2 0 0 0 2.2-2.2v-1.8"/>
+                </svg>
+                <span>Выбрать файлы</span>
+              </button>
+              <button type="button" class="upload-pick-btn is-secondary" id="chooseFolderBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.1c.7 0 1.3.3 1.8.8l1.2 1.2H18a2.5 2.5 0 0 1 2.5 2.5v7.5A2.5 2.5 0 0 1 18 19.5H6a2.5 2.5 0 0 1-2.5-2.5v-9.5Z"/>
+                  <path d="M3.5 10.5h17"/>
+                </svg>
+                <span>Выбрать папку</span>
+              </button>
+            </div>
           </div>
-          <p class="field-hint">Файлы сохраняются в папку приёма <code id="uploadDirPath">…</code> и сразу появляются в списке ниже: их можно скачать по ссылке для получателей или отправить на другой ПК по SMB. Папки и уже открытые пути добавляются при запуске сервера или в окне <code>--window</code>.</p>
+          <p class="field-hint">Файлы и папки сохраняются в папку приёма <code id="uploadDirPath">…</code> с сохранением структуры и сразу появляются в списке ниже: их можно скачать по ссылке для получателей или отправить на другой ПК по SMB. Ранее открытые папки и пути добавляются при запуске сервера или в окне <code>--window</code>.</p>
           <ul class="upload-list" id="uploadList" aria-live="polite" hidden></ul>
 
           <div class="subhead">
-            <h3>Загруженные файлы в папке приёма <span class="count" id="uploadedFilesCount" hidden></span></h3>
+            <h3>Загруженные файлы и папки в папке приёма <span class="count" id="uploadedFilesCount" hidden></span></h3>
             <button type="button" class="folder-delete-btn" id="deleteUploadFolderBtn" hidden>Удалить всю папку с файлами</button>
           </div>
           <div class="upload-files-list" id="uploadedFilesList" aria-live="polite">
@@ -1431,7 +1464,9 @@
       const uploadDirPath = document.getElementById('uploadDirPath');
       const dropzone = document.getElementById('dropzone');
       const fileInput = document.getElementById('fileInput');
+      const folderInput = document.getElementById('folderInput');
       const chooseUploadBtn = document.getElementById('chooseUploadBtn');
+      const chooseFolderBtn = document.getElementById('chooseFolderBtn');
       const uploadList = document.getElementById('uploadList');
       const shutdownBtn = document.getElementById('shutdownBtn');
       const cancelSendBtn = document.getElementById('cancelSendBtn');
@@ -1855,7 +1890,7 @@
       function renderUploadedFiles() {
         const files = state.uploadedFiles;
         const count = files.length;
-        uploadedFilesCount.textContent = count + ' ' + pluralize(count, 'файл', 'файла', 'файлов');
+        uploadedFilesCount.textContent = count + ' ' + pluralize(count, 'элемент', 'элемента', 'элементов');
         uploadedFilesCount.hidden = count === 0;
         deleteUploadFolderBtn.hidden = !state.uploadFolderExists;
         uploadedFilesList.replaceChildren();
@@ -1865,14 +1900,15 @@
             'p',
             'inline-state',
             state.uploadFolderExists
-              ? 'Папка приёма пуста — загруженных файлов в ней нет.'
+              ? 'Папка приёма пуста — загруженных файлов и папок в ней нет.'
               : 'Папка приёма ещё не создана — она появится при первой загрузке.'
           ));
           return;
         }
 
         for (const file of files) {
-          const category = categoryFor({ name: file.name, kind: 'file' });
+          const isFolder = Boolean(file.isDirectory);
+          const category = isFolder ? 'folder' : categoryFor({ name: file.name, kind: 'file' });
           const itemId = resolveUploadedItemId(file);
           const isSelected = itemId !== null && itemId === state.selectedItemId;
           const row = el('div', 'upload-file-row' + (isSelected ? ' is-selected' : ''));
@@ -1880,7 +1916,7 @@
 
           const main = el('div', 'upload-file-main');
           main.append(el('span', 'upload-file-name', file.name));
-          const metaParts = [formatSize(file.size)];
+          const metaParts = [isFolder ? 'Папка' : formatSize(file.size)];
           const modified = formatDate(file.modifiedUtc);
           if (modified) metaParts.push(modified);
           if (file.shared) metaParts.push('в раздаче');
@@ -1893,14 +1929,16 @@
           select.type = 'button';
           select.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
           select.title = isSelected
-            ? 'Файл выбран для отправки — нажмите, чтобы снять выбор'
-            : 'Выбрать этот файл для отправки в блоке 4';
+            ? 'Элемент выбран для отправки — нажмите, чтобы снять выбор'
+            : (isFolder ? 'Выбрать эту папку для отправки в блоке 4' : 'Выбрать этот файл для отправки в блоке 4');
           select.addEventListener('click', () => selectUploadedFile(file, select));
           row.append(select);
 
           const remove = el('button', 'remove-btn', 'Удалить');
           remove.type = 'button';
-          remove.title = 'Удалить файл с диска и убрать из раздачи';
+          remove.title = isFolder
+            ? 'Удалить папку со всем содержимым с диска и убрать из раздачи'
+            : 'Удалить файл с диска и убрать из раздачи';
           remove.addEventListener('click', () => deleteUploadedFile(file, remove));
           row.append(remove);
           uploadedFilesList.append(row);
@@ -1913,7 +1951,9 @@
             return file.itemId;
           }
         }
-        const match = state.items.find((item) => item.name === file.name);
+        const expectedKind = file.isDirectory ? 'folder' : 'file';
+        const match = state.items.find((item) => item.name === file.name && item.kind === expectedKind) ||
+          state.items.find((item) => item.name === file.name);
         return match ? match.id : null;
       }
 
@@ -1967,7 +2007,10 @@
 
       async function deleteUploadedFile(file, button) {
         if (button.disabled) return;
-        if (!window.confirm('Удалить файл «' + file.name + '» с диска? Он исчезнет из папки приёма и из раздачи.')) {
+        const prompt = file.isDirectory
+          ? 'Удалить папку «' + file.name + '» со всем содержимым с диска? Она исчезнет из папки приёма и из раздачи.'
+          : 'Удалить файл «' + file.name + '» с диска? Он исчезнет из папки приёма и из раздачи.';
+        if (!window.confirm(prompt)) {
           return;
         }
 
@@ -2930,17 +2973,36 @@
         autoStatus.textContent = ' · ' + text;
       }
 
-      function enqueueUploadFiles(fileList) {
-        const files = Array.from(fileList || []);
-        if (files.length === 0) return;
+      function normalizeUploadPath(value) {
+        return String(value || '').replace(/\\/g, '/').replace(/^\/+/, '');
+      }
+
+      function normalizeUploadEntries(rawList) {
+        const result = [];
+        for (const raw of Array.from(rawList || [])) {
+          if (raw && raw.file) {
+            const path = normalizeUploadPath(raw.path || raw.file.webkitRelativePath || raw.file.name || 'file');
+            result.push({ file: raw.file, path: path || 'file' });
+          } else if (raw) {
+            const path = normalizeUploadPath(raw.webkitRelativePath || raw.name || 'file');
+            result.push({ file: raw, path: path || 'file' });
+          }
+        }
+        return result;
+      }
+
+      function enqueueUploadFiles(rawList) {
+        const entries = normalizeUploadEntries(rawList);
+        if (entries.length === 0) return;
 
         uploadList.hidden = false;
-        for (const file of files) {
+        for (const entry of entries) {
+          const { file, path } = entry;
           const item = el('li', 'upload-item');
 
           const head = el('div', 'upload-item-head');
-          const name = el('span', 'upload-item-name', file.name || 'файл');
-          name.title = file.name || '';
+          const name = el('span', 'upload-item-name', path);
+          name.title = path;
           const status = el('span', 'upload-item-status', 'В очереди · ' + formatSize(file.size));
           head.append(name, status);
 
@@ -2950,7 +3012,7 @@
 
           item.append(head, bar);
           uploadList.append(item);
-          uploadQueue.push({ file, item, status, fill });
+          uploadQueue.push({ file, path, item, status, fill });
         }
 
         pumpUploadQueue();
@@ -2970,7 +3032,7 @@
       }
 
       function uploadAdminFile(entry) {
-        const { file, item, status, fill } = entry;
+        const { file, path, item, status, fill } = entry;
         const xhr = new XMLHttpRequest();
 
         const finish = (stateName, text) => {
@@ -2984,6 +3046,7 @@
         xhr.open('POST', '/api/admin/upload', true);
         xhr.setRequestHeader('Content-Type', 'application/octet-stream');
         xhr.setRequestHeader('X-FileShare-Admin', '1');
+        xhr.setRequestHeader('X-File-Path', encodeURIComponent(path));
         xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name || 'file'));
 
         xhr.upload.addEventListener('progress', (event) => {
@@ -3002,10 +3065,10 @@
           }
 
           if (xhr.status >= 200 && xhr.status < 300 && data && data.ok) {
-            const savedName = typeof data.name === 'string' && data.name ? data.name : file.name;
+            const savedName = typeof data.name === 'string' && data.name ? data.name : path;
             const savedSize = typeof data.size === 'number' ? data.size : file.size;
             if (data.shared) {
-              finish('done', 'Готово · ' + formatSize(savedSize) + (savedName !== file.name ? ' · ' + savedName : ''));
+              finish('done', 'Готово · ' + formatSize(savedSize) + (savedName !== path ? ' · ' + savedName : ''));
             } else {
               finish('error', 'Сохранён, но не добавлен: ' + (data.error || 'неизвестная ошибка'));
             }
@@ -3028,12 +3091,96 @@
         xhr.send(file);
       }
 
+      function walkDroppedEntry(entry, parentPath, output) {
+        return new Promise((resolve) => {
+          if (!entry) {
+            resolve();
+            return;
+          }
+
+          const entryPath = parentPath ? parentPath + '/' + entry.name : entry.name;
+          if (entry.isFile) {
+            entry.file(
+              (file) => {
+                output.push({ file, path: entryPath });
+                resolve();
+              },
+              () => resolve()
+            );
+            return;
+          }
+
+          if (entry.isDirectory) {
+            const reader = entry.createReader();
+            const children = [];
+            const readBatch = () => {
+              reader.readEntries(
+                (batch) => {
+                  if (!batch || batch.length === 0) {
+                    (async () => {
+                      for (const child of children) {
+                        await walkDroppedEntry(child, entryPath, output);
+                      }
+                      resolve();
+                    })();
+                    return;
+                  }
+
+                  children.push(...batch);
+                  readBatch();
+                },
+                () => resolve()
+              );
+            };
+            readBatch();
+            return;
+          }
+
+          resolve();
+        });
+      }
+
+      async function collectDroppedEntries(dataTransfer) {
+        const output = [];
+        const roots = [];
+        const items = Array.from(dataTransfer.items || []);
+        for (const item of items) {
+          if (item.kind !== 'file') continue;
+          const entry = typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null;
+          if (entry) {
+            roots.push(entry);
+          } else {
+            const file = item.getAsFile();
+            if (file) output.push({ file, path: file.name || 'file' });
+          }
+        }
+
+        if (roots.length === 0 && output.length === 0) {
+          for (const file of Array.from(dataTransfer.files || [])) {
+            output.push({ file, path: file.name || 'file' });
+          }
+          return output;
+        }
+
+        for (const root of roots) {
+          await walkDroppedEntry(root, '', output);
+        }
+
+        return output;
+      }
+
       function openUploadPicker() {
         fileInput.click();
       }
 
+      function openFolderUploadPicker() {
+        folderInput.click();
+      }
+
       dropzone.addEventListener('click', (event) => {
-        if (event.target !== fileInput) openUploadPicker();
+        if (event.target === fileInput || event.target === folderInput) return;
+        if (event.target.closest && event.target.closest('button')) return;
+        openUploadPicker();
       });
 
       chooseUploadBtn.addEventListener('click', (event) => {
@@ -3041,9 +3188,19 @@
         openUploadPicker();
       });
 
+      chooseFolderBtn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        openFolderUploadPicker();
+      });
+
       fileInput.addEventListener('change', () => {
         enqueueUploadFiles(fileInput.files);
         fileInput.value = '';
+      });
+
+      folderInput.addEventListener('change', () => {
+        enqueueUploadFiles(folderInput.files);
+        folderInput.value = '';
       });
 
       ['dragenter', 'dragover'].forEach((type) => {
@@ -3065,7 +3222,9 @@
         event.stopPropagation();
         dropzone.classList.remove('is-dragover');
         if (event.dataTransfer) {
-          enqueueUploadFiles(event.dataTransfer.files);
+          collectDroppedEntries(event.dataTransfer).then((entries) => {
+            enqueueUploadFiles(entries);
+          });
         }
       });
 

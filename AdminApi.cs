@@ -15,10 +15,11 @@ public sealed record AdminShareDto(int Id, string Name, string Kind, long? Size)
 public sealed record AdminUploadedFileDto(
     string Name,
     string FullPath,
-    long Size,
+    long? Size,
     DateTime ModifiedUtc,
     bool Shared,
-    int? ItemId);
+    int? ItemId,
+    bool IsDirectory = false);
 
 public sealed record AdminOverviewDto(
     string HostName,
@@ -136,6 +137,7 @@ public static class AdminApi
 
             context.Response.Headers.CacheControl = "no-store";
             var items = catalog.Snapshot()
+                .Where(item => item.IsDirectory ? Directory.Exists(item.FullPath) : File.Exists(item.FullPath))
                 .Select(item => new AdminShareDto(
                     item.Id,
                     item.Name,
@@ -203,37 +205,28 @@ public static class AdminApi
 
             context.Response.Headers.CacheControl = "no-store";
 
-            var header = context.Request.Headers["X-File-Name"].ToString();
-            if (string.IsNullOrWhiteSpace(header))
+            var fileName = ServerHelpers.ReadUploadPath(context);
+            if (string.IsNullOrWhiteSpace(fileName))
             {
                 return Results.Json(
                     new AdminUploadResponse(false, null, 0, false, "Не указано имя файла."),
                     statusCode: StatusCodes.Status400BadRequest);
             }
 
-            string fileName;
-            try
-            {
-                fileName = Uri.UnescapeDataString(header);
-            }
-            catch (UriFormatException)
-            {
-                fileName = header;
-            }
-
             try
             {
                 var saved = await uploads.SaveAsync(fileName, context.Request.Body, context.RequestAborted);
-                var status = catalog.TryAdd(saved.FullPath, out _, out var addError);
+                var sharePath = saved.InFolder ? saved.TopLevelPath : saved.FullPath;
+                var status = catalog.TryAdd(sharePath, out _, out var addError);
                 var shared = status is AddShareStatus.Added or AddShareStatus.Duplicate;
                 if (shared)
                 {
-                    AppStateStore.Default.RecordUploadedShare(uploads.DirectoryPath, saved.FullPath);
+                    AppStateStore.Default.RecordUploadedShare(uploads.DirectoryPath, sharePath);
                 }
 
                 return Results.Json(new AdminUploadResponse(
                     true,
-                    saved.SavedName,
+                    saved.RelativePath,
                     saved.Bytes,
                     shared,
                     shared ? null : addError));
@@ -326,24 +319,25 @@ public static class AdminApi
                 return Results.Json(new { ok = false, error = "Недопустимое имя файла." }, statusCode: StatusCodes.Status400BadRequest);
             }
 
+            var isDirectory = Directory.Exists(fullPath);
             try
             {
                 if (File.Exists(fullPath))
                 {
                     File.Delete(fullPath);
                 }
-                else if (Directory.Exists(fullPath))
+                else if (isDirectory)
                 {
-                    return Results.Json(new { ok = false, error = "Это папка — удалять можно только файлы из списка." });
+                    Directory.Delete(fullPath, recursive: true);
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {
-                return Results.Json(new { ok = false, error = $"Не удалось удалить файл: {ex.Message}" });
+                return Results.Json(new { ok = false, error = $"Не удалось удалить: {ex.Message}" });
             }
 
-            RemoveSharesUnder(catalog, fullPath, isExactPath: true);
-            AppStateStore.Default.RemoveUploadedShare(fullPath);
+            RemoveSharesUnder(catalog, fullPath, isExactPath: !isDirectory);
+            AppStateStore.Default.RemoveUploadedSharesUnder(fullPath);
             return Results.Json(new { ok = true });
         });
 
@@ -378,9 +372,9 @@ public static class AdminApi
                 return Results.Json(new AdminUploadShareResponse(false, null, null, "Недопустимое имя файла."));
             }
 
-            if (!File.Exists(fullPath))
+            if (!File.Exists(fullPath) && !Directory.Exists(fullPath))
             {
-                return Results.Json(new AdminUploadShareResponse(false, null, null, "Файл больше не существует в папке приёма."));
+                return Results.Json(new AdminUploadShareResponse(false, null, null, "Файл или папка больше не существует в папке приёма."));
             }
 
             var status = catalog.TryAdd(fullPath, out var item, out var error);
@@ -1040,7 +1034,33 @@ public static class AdminApi
                     size,
                     modifiedUtc,
                     share is not null,
-                    share?.Id));
+                    share?.Id,
+                    false));
+            }
+
+            foreach (var path in Directory.EnumerateDirectories(directory, "*", SearchOption.TopDirectoryOnly))
+            {
+                var fullPath = Path.GetFullPath(path);
+                var info = new DirectoryInfo(fullPath);
+                DateTime modifiedUtc;
+                try
+                {
+                    modifiedUtc = info.LastWriteTimeUtc;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    modifiedUtc = DateTime.MinValue;
+                }
+
+                sharesByPath.TryGetValue(fullPath, out var share);
+                files.Add(new AdminUploadedFileDto(
+                    Path.GetFileName(fullPath),
+                    fullPath,
+                    null,
+                    modifiedUtc,
+                    share is not null,
+                    share?.Id,
+                    true));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)

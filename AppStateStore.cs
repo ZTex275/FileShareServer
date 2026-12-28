@@ -125,6 +125,11 @@ public sealed class AppStateStore
                         {
                             entry.Items.Add(Path.GetFullPath(file));
                         }
+
+                        foreach (var folder in Directory.EnumerateDirectories(normalized, "*", SearchOption.TopDirectoryOnly))
+                        {
+                            entry.Items.Add(Path.GetFullPath(folder));
+                        }
                     }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -142,7 +147,9 @@ public sealed class AppStateStore
             var originalCount = entry.Items.Count;
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             entry.Items = entry.Items
-                .Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path) && seen.Add(path))
+                .Where(path => !string.IsNullOrWhiteSpace(path) &&
+                               (File.Exists(path) || Directory.Exists(path)) &&
+                               seen.Add(path))
                 .ToList();
 
             if (key is null || entry.Items.Count != originalCount)
@@ -195,6 +202,36 @@ public sealed class AppStateStore
             foreach (var entry in _data.UploadShares.Values)
             {
                 if (entry.Items.RemoveAll(item => string.Equals(item, fullPath, StringComparison.OrdinalIgnoreCase)) > 0)
+                {
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                SaveLocked();
+            }
+        }
+    }
+
+    /// <summary>Убирает из сохранённого списка путь и всё, что находится внутри папки.</summary>
+    public void RemoveUploadedSharesUnder(string fullPath)
+    {
+        if (string.IsNullOrWhiteSpace(fullPath))
+        {
+            return;
+        }
+
+        var normalized = NormalizeDirectory(fullPath);
+        var prefix = normalized + Path.DirectorySeparatorChar;
+        lock (_gate)
+        {
+            var changed = false;
+            foreach (var entry in _data.UploadShares.Values)
+            {
+                if (entry.Items.RemoveAll(item =>
+                        string.Equals(item, normalized, StringComparison.OrdinalIgnoreCase) ||
+                        item.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) > 0)
                 {
                     changed = true;
                 }

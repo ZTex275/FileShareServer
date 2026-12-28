@@ -3,7 +3,13 @@ using System.Text;
 
 namespace FileShareServer;
 
-public sealed record UploadedFile(string SavedName, string FullPath, long Bytes);
+public sealed record UploadedFile(
+    string SavedName,
+    string FullPath,
+    long Bytes,
+    string RelativePath,
+    string TopLevelPath,
+    bool InFolder);
 
 /// <summary>
 /// Приём файлов, загруженных из браузера. Файлы потоково пишутся в выбранную папку
@@ -105,19 +111,58 @@ public sealed class UploadStore
         return name;
     }
 
-    public async Task<UploadedFile> SaveAsync(string rawFileName, Stream content, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Сохраняет файл в папку приёма. rawName может быть именем файла или относительным
+    /// путём вида «Папка\Вложенная\файл.txt»: промежуточные папки создаются автоматически,
+    /// а существующие файлы не перезаписываются (к имени добавляется номер).
+    /// </summary>
+    public async Task<UploadedFile> SaveAsync(string rawName, Stream content, CancellationToken cancellationToken = default)
     {
-        var fileName = SanitizeFileName(rawFileName);
-        var directory = DirectoryPath;
+        var segments = SplitUploadPath(rawName);
+        if (segments.Count == 0)
+        {
+            segments.Add("file");
+        }
+
+        var fileName = segments[^1];
+        var root = DirectoryPath;
 
         try
         {
-            Directory.CreateDirectory(directory);
+            Directory.CreateDirectory(root);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             throw new InvalidOperationException(
-                $"не удалось создать папку «{directory}» ({ex.Message})", ex);
+                $"не удалось создать папку «{root}» ({ex.Message})", ex);
+        }
+
+        var directory = root;
+        if (segments.Count > 1)
+        {
+            // Последний сегмент — имя файла, в путь папки он не входит.
+            var directoryParts = new string[segments.Count];
+            directoryParts[0] = root;
+            for (var i = 1; i < directoryParts.Length; i++)
+            {
+                directoryParts[i] = segments[i - 1];
+            }
+
+            directory = Path.GetFullPath(Path.Combine(directoryParts));
+            if (!IsInsideDirectory(root, directory))
+            {
+                throw new InvalidOperationException("недопустимый путь загрузки");
+            }
+
+            try
+            {
+                Directory.CreateDirectory(directory);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                throw new InvalidOperationException(
+                    $"не удалось создать папку «{directory}» ({ex.Message})", ex);
+            }
         }
 
         var path = CreateUniqueFile(directory, fileName, out var output);
@@ -152,7 +197,12 @@ public sealed class UploadStore
             throw;
         }
 
-        var saved = new UploadedFile(Path.GetFileName(path), path, bytes);
+        var relativePath = Path.GetRelativePath(root, path).Replace('\\', '/');
+        var inFolder = segments.Count > 1;
+        var topLevelPath = inFolder
+            ? Path.GetFullPath(Path.Combine(root, segments[0]))
+            : path;
+        var saved = new UploadedFile(Path.GetFileName(path), path, bytes, relativePath, topLevelPath, inFolder);
         try
         {
             FileUploaded?.Invoke(saved);
@@ -163,6 +213,42 @@ public sealed class UploadStore
         }
 
         return saved;
+    }
+
+    private static List<string> SplitUploadPath(string? rawPath)
+    {
+        var segments = new List<string>();
+        var normalized = (rawPath ?? string.Empty).Replace('\\', '/');
+        foreach (var rawSegment in normalized.Split('/'))
+        {
+            var trimmed = rawSegment.Trim();
+            if (trimmed.Length == 0)
+            {
+                continue;
+            }
+
+            if (trimmed is "." or "..")
+            {
+                throw new InvalidOperationException("недопустимый путь загрузки");
+            }
+
+            segments.Add(SanitizeFileName(trimmed));
+        }
+
+        if (segments.Count > 64)
+        {
+            throw new InvalidOperationException("слишком глубоко вложены папки");
+        }
+
+        return segments;
+    }
+
+    private static bool IsInsideDirectory(string root, string path)
+    {
+        var normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        var normalizedPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        return string.Equals(normalizedPath, normalizedRoot, StringComparison.OrdinalIgnoreCase) ||
+               normalizedPath.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string CreateUniqueFile(string directory, string fileName, out FileStream stream)
@@ -186,7 +272,7 @@ public sealed class UploadStore
                     FileOptions.Asynchronous | FileOptions.SequentialScan);
                 return path;
             }
-            catch (IOException) when (File.Exists(path))
+            catch (IOException) when (File.Exists(path) || Directory.Exists(path))
             {
                 // Имя уже занято — пробуем следующий номер.
             }

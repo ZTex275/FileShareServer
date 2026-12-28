@@ -103,6 +103,7 @@ public sealed class ShareServer : IAsyncDisposable
             context.Response.Headers.CacheControl = "no-store";
 
             var items = _catalog.Snapshot()
+                .Where(item => item.IsDirectory ? Directory.Exists(item.FullPath) : File.Exists(item.FullPath))
                 .Select(item => new ShareDto(
                     item.Id,
                     item.Name,
@@ -154,35 +155,27 @@ public sealed class ShareServer : IAsyncDisposable
         {
             context.Response.Headers.CacheControl = "no-store";
 
-            // Имя передаётся отдельным ASCII-заголовком в percent-encoding, чтобы поддержать кириллицу.
-            var header = context.Request.Headers["X-File-Name"].ToString();
-            if (string.IsNullOrWhiteSpace(header))
+            // Имя или относительный путь передаётся отдельным ASCII-заголовком
+            // в percent-encoding, чтобы поддержать кириллицу и папки.
+            var fileName = ServerHelpers.ReadUploadPath(context);
+            if (string.IsNullOrWhiteSpace(fileName))
             {
                 return Results.Json(
                     new UploadResponse(false, null, 0, "Не указано имя файла."),
                     statusCode: StatusCodes.Status400BadRequest);
             }
 
-            string fileName;
-            try
-            {
-                fileName = Uri.UnescapeDataString(header);
-            }
-            catch (UriFormatException)
-            {
-                fileName = header;
-            }
-
             try
             {
                 var saved = await _uploads.SaveAsync(fileName, context.Request.Body, context.RequestAborted);
-                var status = _catalog.TryAdd(saved.FullPath, out _, out _);
+                var sharePath = saved.InFolder ? saved.TopLevelPath : saved.FullPath;
+                var status = _catalog.TryAdd(sharePath, out _, out _);
                 if (status is AddShareStatus.Added or AddShareStatus.Duplicate)
                 {
-                    AppStateStore.Default.RecordUploadedShare(_uploads.DirectoryPath, saved.FullPath);
+                    AppStateStore.Default.RecordUploadedShare(_uploads.DirectoryPath, sharePath);
                 }
 
-                return Results.Json(new UploadResponse(true, saved.SavedName, saved.Bytes, null));
+                return Results.Json(new UploadResponse(true, saved.RelativePath, saved.Bytes, null));
             }
             catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
             {
