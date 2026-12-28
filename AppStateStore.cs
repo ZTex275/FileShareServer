@@ -123,12 +123,18 @@ public sealed class AppStateStore
                     {
                         foreach (var file in Directory.EnumerateFiles(normalized, "*", SearchOption.TopDirectoryOnly))
                         {
-                            entry.Items.Add(Path.GetFullPath(file));
+                            if (!UploadStore.IsInternalName(Path.GetFileName(file)))
+                            {
+                                entry.Items.Add(Path.GetFullPath(file));
+                            }
                         }
 
                         foreach (var folder in Directory.EnumerateDirectories(normalized, "*", SearchOption.TopDirectoryOnly))
                         {
-                            entry.Items.Add(Path.GetFullPath(folder));
+                            if (!UploadStore.IsInternalName(Path.GetFileName(folder)))
+                            {
+                                entry.Items.Add(Path.GetFullPath(folder));
+                            }
                         }
                     }
                 }

@@ -25,6 +25,8 @@ public sealed class ServerStartException : Exception
 /// </summary>
 public sealed class ShareServer : IAsyncDisposable
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
     private readonly ShareCatalog _catalog;
     private readonly UploadStore _uploads;
     private readonly FileExtensionContentTypeProvider _contentTypeProvider = new();
@@ -165,8 +167,17 @@ public sealed class ShareServer : IAsyncDisposable
                     statusCode: StatusCodes.Status400BadRequest);
             }
 
+            var sessionId = ServerHelpers.ReadUploadSession(context);
+
             try
             {
+                if (sessionId is not null)
+                {
+                    // Файл загружаемой папки: временно сохраняем, после загрузки всех файлов папка упакуется в ZIP.
+                    var staged = await _uploads.SaveStagedAsync(sessionId, fileName, context.Request.Body, context.RequestAborted);
+                    return Results.Json(new UploadResponse(true, staged.RelativePath, staged.Bytes, null, Staged: true));
+                }
+
                 var saved = await _uploads.SaveAsync(fileName, context.Request.Body, context.RequestAborted);
                 var sharePath = saved.InFolder ? saved.TopLevelPath : saved.FullPath;
                 var status = _catalog.TryAdd(sharePath, out _, out _);
@@ -188,6 +199,79 @@ public sealed class ShareServer : IAsyncDisposable
                     new UploadResponse(false, null, 0, $"Не удалось сохранить файл: {ex.Message}"),
                     statusCode: StatusCodes.Status500InternalServerError);
             }
+        });
+
+        app.MapPost("/api/upload/finalize", async (HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+
+            FolderUploadRequest? request;
+            try
+            {
+                request = await JsonSerializer.DeserializeAsync<FolderUploadRequest>(
+                    context.Request.Body, JsonOptions, context.RequestAborted);
+            }
+            catch (JsonException)
+            {
+                request = null;
+            }
+
+            if (request is null || string.IsNullOrWhiteSpace(request.SessionId))
+            {
+                return Results.Json(
+                    new UploadResponse(false, null, 0, "Не указан идентификатор загрузки."),
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            try
+            {
+                var saved = await _uploads.FinalizeStagedAsync(request.SessionId, context.RequestAborted);
+                var status = _catalog.TryAdd(saved.FullPath, out _, out var addError);
+                var shared = status is AddShareStatus.Added or AddShareStatus.Duplicate;
+                if (shared)
+                {
+                    AppStateStore.Default.RecordUploadedShare(_uploads.DirectoryPath, saved.FullPath);
+                }
+
+                return Results.Json(new UploadResponse(
+                    shared,
+                    saved.RelativePath,
+                    saved.Bytes,
+                    shared ? null : addError));
+            }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+            {
+                return Results.Empty;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException)
+            {
+                return Results.Json(
+                    new UploadResponse(false, null, 0, $"Не удалось упаковать папку в архив: {ex.Message}"),
+                    statusCode: StatusCodes.Status500InternalServerError);
+            }
+        });
+
+        app.MapPost("/api/upload/cancel", async (HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+
+            FolderUploadRequest? request;
+            try
+            {
+                request = await JsonSerializer.DeserializeAsync<FolderUploadRequest>(
+                    context.Request.Body, JsonOptions, context.RequestAborted);
+            }
+            catch (JsonException)
+            {
+                request = null;
+            }
+
+            if (!string.IsNullOrWhiteSpace(request?.SessionId))
+            {
+                _uploads.CancelStaged(request.SessionId);
+            }
+
+            return Results.Json(new { ok = true });
         });
 
         app.MapAdminEndpoints(_catalog, _uploads, Port, () => ShutdownRequested);
@@ -256,5 +340,5 @@ public sealed class ShareServer : IAsyncDisposable
 
     private sealed record ServerInfo(string HostName, IReadOnlyList<ShareDto> Items);
 
-    private sealed record UploadResponse(bool Ok, string? Name, long Size, string? Error);
+    private sealed record UploadResponse(bool Ok, string? Name, long Size, string? Error, bool Staged = false);
 }

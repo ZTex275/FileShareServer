@@ -38,6 +38,13 @@ public static class ServerHelpers
         }
     }
 
+    /// <summary>Идентификатор сессии загрузки папки (файлы копятся во временной папке до упаковки в ZIP).</summary>
+    public static string? ReadUploadSession(HttpContext context)
+    {
+        var header = context.Request.Headers["X-Upload-Session"].ToString();
+        return string.IsNullOrWhiteSpace(header) ? null : header.Trim();
+    }
+
     /// <summary>Ссылки на страницу скачивания: сетевые адреса для получателей и localhost для этого ПК.</summary>
     public static IReadOnlyList<SiteLink> GetSiteLinks(int port)
     {

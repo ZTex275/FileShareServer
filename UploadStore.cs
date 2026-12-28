@@ -11,12 +11,16 @@ public sealed record UploadedFile(
     string TopLevelPath,
     bool InFolder);
 
+public sealed record FolderUploadRequest(string? SessionId);
+
 /// <summary>
 /// Приём файлов, загруженных из браузера. Файлы потоково пишутся в выбранную папку
 /// под уникальными именами, существующие файлы не перезаписываются.
 /// </summary>
 public sealed class UploadStore
 {
+    public const string StagingDirectoryName = ".fss-staging";
+
     private const int BufferSize = 81920;
     private const int MaxNameLength = 180;
 
@@ -28,7 +32,11 @@ public sealed class UploadStore
     public UploadStore(string directory)
     {
         _directory = NormalizeDirectory(directory);
+        CleanupStaging(_directory);
     }
+
+    public static bool IsInternalName(string? name) =>
+        string.Equals(name, StagingDirectoryName, StringComparison.OrdinalIgnoreCase);
 
     public event Action<UploadedFile>? FileUploaded;
 
@@ -166,6 +174,195 @@ public sealed class UploadStore
         }
 
         var path = CreateUniqueFile(directory, fileName, out var output);
+        var bytes = await WriteContentAsync(path, output, content, cancellationToken).ConfigureAwait(false);
+
+        var relativePath = Path.GetRelativePath(root, path).Replace('\\', '/');
+        var inFolder = segments.Count > 1;
+        var topLevelPath = inFolder
+            ? Path.GetFullPath(Path.Combine(root, segments[0]))
+            : path;
+        var saved = new UploadedFile(Path.GetFileName(path), path, bytes, relativePath, topLevelPath, inFolder);
+        try
+        {
+            FileUploaded?.Invoke(saved);
+        }
+        catch
+        {
+            // Ошибка подписчика (например, окна) не должна портить результат загрузки.
+        }
+
+        return saved;
+    }
+
+    /// <summary>
+    /// Сохраняет файл будущей папки-архива во временную папку загрузки (внутри папки приёма,
+    /// скрыта из списков). После загрузки всех файлов папка упаковывается в ZIP.
+    /// </summary>
+    public async Task<UploadedFile> SaveStagedAsync(
+        string sessionId,
+        string rawPath,
+        Stream content,
+        CancellationToken cancellationToken = default)
+    {
+        var session = ValidateSessionId(sessionId);
+        var segments = SplitUploadPath(rawPath);
+        if (segments.Count < 2)
+        {
+            throw new InvalidOperationException("не указана папка для архива");
+        }
+
+        var root = DirectoryPath;
+        try
+        {
+            Directory.CreateDirectory(root);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            throw new InvalidOperationException($"не удалось создать папку «{root}» ({ex.Message})", ex);
+        }
+
+        var stagingRoot = Path.Combine(root, StagingDirectoryName);
+        var sessionRoot = Path.GetFullPath(Path.Combine(stagingRoot, session));
+        if (!IsInsideDirectory(stagingRoot, sessionRoot))
+        {
+            throw new InvalidOperationException("недопустимый путь загрузки");
+        }
+
+        var directoryParts = new string[segments.Count];
+        directoryParts[0] = sessionRoot;
+        for (var i = 1; i < directoryParts.Length; i++)
+        {
+            directoryParts[i] = segments[i - 1];
+        }
+
+        var directory = Path.GetFullPath(Path.Combine(directoryParts));
+        if (!IsInsideDirectory(sessionRoot, directory))
+        {
+            throw new InvalidOperationException("недопустимый путь загрузки");
+        }
+
+        try
+        {
+            Directory.CreateDirectory(directory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            throw new InvalidOperationException($"не удалось создать папку «{directory}» ({ex.Message})", ex);
+        }
+
+        var fileName = segments[^1];
+        var path = CreateUniqueFile(directory, fileName, out var output);
+        var bytes = await WriteContentAsync(path, output, content, cancellationToken).ConfigureAwait(false);
+        var relativePath = string.Join('/', segments.Take(segments.Count - 1).Append(Path.GetFileName(path)));
+        var topLevelPath = Path.GetFullPath(Path.Combine(sessionRoot, segments[0]));
+        return new UploadedFile(Path.GetFileName(path), path, bytes, relativePath, topLevelPath, true);
+    }
+
+    /// <summary>Упаковывает временно загруженную папку в ZIP в папке приёма и очищает временные файлы.</summary>
+    public async Task<UploadedFile> FinalizeStagedAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        var session = ValidateSessionId(sessionId);
+        var root = DirectoryPath;
+        var stagingRoot = Path.Combine(root, StagingDirectoryName);
+        var sessionRoot = Path.GetFullPath(Path.Combine(stagingRoot, session));
+        if (!IsInsideDirectory(stagingRoot, sessionRoot) || !Directory.Exists(sessionRoot))
+        {
+            throw new InvalidOperationException("загруженная папка не найдена в папке приёма");
+        }
+
+        string[] topDirectories;
+        try
+        {
+            topDirectories = Directory.GetDirectories(sessionRoot);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException($"не удалось прочитать загруженные файлы ({ex.Message})", ex);
+        }
+
+        if (topDirectories.Length != 1)
+        {
+            throw new InvalidOperationException("не удалось определить имя загруженной папки");
+        }
+
+        var sourceDirectory = topDirectories[0];
+        var folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(sourceDirectory));
+        if (string.IsNullOrWhiteSpace(folderName))
+        {
+            throw new InvalidOperationException("не удалось определить имя загруженной папки");
+        }
+
+        var archiveName = folderName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+            ? folderName
+            : folderName + ".zip";
+        var archivePath = CreateUniqueFile(root, archiveName, out var output);
+        long bytes;
+        try
+        {
+            await using (output)
+            {
+                await ZipStreamer.WriteDirectoryAsync(sourceDirectory, folderName, output, cancellationToken).ConfigureAwait(false);
+                await output.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            bytes = new FileInfo(archivePath).Length;
+        }
+        catch
+        {
+            try
+            {
+                File.Delete(archivePath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+
+            throw;
+        }
+
+        TryDeleteDirectory(sessionRoot);
+        TryDeleteEmptyDirectory(stagingRoot);
+        var relativePath = Path.GetRelativePath(root, archivePath).Replace('\\', '/');
+        var saved = new UploadedFile(Path.GetFileName(archivePath), archivePath, bytes, relativePath, archivePath, false);
+        try
+        {
+            FileUploaded?.Invoke(saved);
+        }
+        catch
+        {
+            // Ошибка подписчика (например, окна) не должна портить результат загрузки.
+        }
+
+        return saved;
+    }
+
+    public void CancelStaged(string sessionId)
+    {
+        string session;
+        try
+        {
+            session = ValidateSessionId(sessionId);
+        }
+        catch (InvalidOperationException)
+        {
+            return;
+        }
+
+        var stagingRoot = Path.Combine(DirectoryPath, StagingDirectoryName);
+        var sessionRoot = Path.GetFullPath(Path.Combine(stagingRoot, session));
+        if (IsInsideDirectory(stagingRoot, sessionRoot))
+        {
+            TryDeleteDirectory(sessionRoot);
+            TryDeleteEmptyDirectory(stagingRoot);
+        }
+    }
+
+    private static async Task<long> WriteContentAsync(
+        string path,
+        FileStream output,
+        Stream content,
+        CancellationToken cancellationToken)
+    {
         long bytes = 0;
 
         try
@@ -197,22 +394,56 @@ public sealed class UploadStore
             throw;
         }
 
-        var relativePath = Path.GetRelativePath(root, path).Replace('\\', '/');
-        var inFolder = segments.Count > 1;
-        var topLevelPath = inFolder
-            ? Path.GetFullPath(Path.Combine(root, segments[0]))
-            : path;
-        var saved = new UploadedFile(Path.GetFileName(path), path, bytes, relativePath, topLevelPath, inFolder);
-        try
+        return bytes;
+    }
+
+    private static string ValidateSessionId(string? rawSessionId)
+    {
+        var sessionId = (rawSessionId ?? string.Empty).Trim();
+        if (sessionId.Length is < 8 or > 64)
         {
-            FileUploaded?.Invoke(saved);
-        }
-        catch
-        {
-            // Ошибка подписчика (например, окна) не должна портить результат загрузки.
+            throw new InvalidOperationException("некорректный идентификатор загрузки");
         }
 
-        return saved;
+        foreach (var ch in sessionId)
+        {
+            if (!(char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_'))
+            {
+                throw new InvalidOperationException("некорректный идентификатор загрузки");
+            }
+        }
+
+        return sessionId;
+    }
+
+    private static void CleanupStaging(string root)
+    {
+        TryDeleteDirectory(Path.Combine(root, StagingDirectoryName));
+    }
+
+    private static void TryDeleteDirectory(string directory)
+    {
+        try
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+        }
+    }
+
+    private static void TryDeleteEmptyDirectory(string directory)
+    {
+        try
+        {
+            Directory.Delete(directory, recursive: false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+        }
     }
 
     private static List<string> SplitUploadPath(string? rawPath)

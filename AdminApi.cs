@@ -75,7 +75,7 @@ public sealed record AdminUploadDeleteRequest(string? Name);
 
 public sealed record AdminUploadShareResponse(bool Ok, int? ItemId, string? Name, string? Error);
 
-public sealed record AdminUploadResponse(bool Ok, string? Name, long Size, bool Shared, string? Error);
+public sealed record AdminUploadResponse(bool Ok, string? Name, long Size, bool Shared, string? Error, bool Staged = false);
 
 /// <summary>
 /// Локальная панель отправки на другие компьютеры. Доступна только с этого же ПК (loopback)
@@ -213,8 +213,22 @@ public static class AdminApi
                     statusCode: StatusCodes.Status400BadRequest);
             }
 
+            var sessionId = ServerHelpers.ReadUploadSession(context);
+
             try
             {
+                if (sessionId is not null)
+                {
+                    var staged = await uploads.SaveStagedAsync(sessionId, fileName, context.Request.Body, context.RequestAborted);
+                    return Results.Json(new AdminUploadResponse(
+                        true,
+                        staged.RelativePath,
+                        staged.Bytes,
+                        false,
+                        null,
+                        Staged: true));
+                }
+
                 var saved = await uploads.SaveAsync(fileName, context.Request.Body, context.RequestAborted);
                 var sharePath = saved.InFolder ? saved.TopLevelPath : saved.FullPath;
                 var status = catalog.TryAdd(sharePath, out _, out var addError);
@@ -241,6 +255,70 @@ public static class AdminApi
                     new AdminUploadResponse(false, null, 0, false, $"Не удалось сохранить файл: {ex.Message}"),
                     statusCode: StatusCodes.Status500InternalServerError);
             }
+        });
+
+        app.MapPost("/api/admin/upload-finalize", async (HttpContext context) =>
+        {
+            if (!IsAdminRequest(context))
+            {
+                return Results.NotFound();
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+
+            var request = await ReadJsonAsync<FolderUploadRequest>(context);
+            if (request is null || string.IsNullOrWhiteSpace(request.SessionId))
+            {
+                return Results.Json(
+                    new AdminUploadResponse(false, null, 0, false, "Не указан идентификатор загрузки."),
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            try
+            {
+                var saved = await uploads.FinalizeStagedAsync(request.SessionId, context.RequestAborted);
+                var status = catalog.TryAdd(saved.FullPath, out _, out var addError);
+                var shared = status is AddShareStatus.Added or AddShareStatus.Duplicate;
+                if (shared)
+                {
+                    AppStateStore.Default.RecordUploadedShare(uploads.DirectoryPath, saved.FullPath);
+                }
+
+                return Results.Json(new AdminUploadResponse(
+                    shared,
+                    saved.RelativePath,
+                    saved.Bytes,
+                    shared,
+                    shared ? null : addError));
+            }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+            {
+                return Results.Empty;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException)
+            {
+                return Results.Json(
+                    new AdminUploadResponse(false, null, 0, false, $"Не удалось упаковать папку в архив: {ex.Message}"),
+                    statusCode: StatusCodes.Status500InternalServerError);
+            }
+        });
+
+        app.MapPost("/api/admin/upload-cancel", async (HttpContext context) =>
+        {
+            if (!IsAdminRequest(context))
+            {
+                return Results.NotFound();
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+
+            var request = await ReadJsonAsync<FolderUploadRequest>(context);
+            if (!string.IsNullOrWhiteSpace(request?.SessionId))
+            {
+                uploads.CancelStaged(request.SessionId);
+            }
+
+            return Results.Json(new { ok = true });
         });
 
         app.MapPost("/api/admin/remove", async (HttpContext context) =>
@@ -1013,6 +1091,11 @@ public static class AdminApi
             foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly))
             {
                 var fullPath = Path.GetFullPath(path);
+                if (UploadStore.IsInternalName(Path.GetFileName(fullPath)))
+                {
+                    continue;
+                }
+
                 var info = new FileInfo(fullPath);
                 long size;
                 DateTime modifiedUtc;
@@ -1041,6 +1124,11 @@ public static class AdminApi
             foreach (var path in Directory.EnumerateDirectories(directory, "*", SearchOption.TopDirectoryOnly))
             {
                 var fullPath = Path.GetFullPath(path);
+                if (UploadStore.IsInternalName(Path.GetFileName(fullPath)))
+                {
+                    continue;
+                }
+
                 var info = new DirectoryInfo(fullPath);
                 DateTime modifiedUtc;
                 try
