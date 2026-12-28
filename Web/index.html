@@ -463,56 +463,18 @@
       margin-left: 0;
     }
 
-    .upload-menu {
-      position: relative;
-    }
-
-    .upload-menu-caret {
-      width: 13px !important;
-      height: 13px !important;
-      margin-left: -2px;
-      opacity: .85;
-    }
-
-    .upload-menu-panel {
-      position: absolute;
-      top: calc(100% + 6px);
-      right: 0;
-      z-index: 20;
-      min-width: 230px;
-      display: flex;
-      flex-direction: column;
-      padding: 6px;
+    .upload-btn.is-secondary {
       border: 1px solid var(--border-strong);
-      border-radius: 13px;
       background: var(--surface-solid);
-      box-shadow: 0 18px 40px -20px rgba(0, 0, 0, .45);
-    }
-
-    .upload-menu-panel[hidden] {
-      display: none;
-    }
-
-    .upload-menu-item {
-      display: block;
-      width: 100%;
-      padding: 9px 12px;
-      border: 0;
-      border-radius: 9px;
-      background: transparent;
       color: var(--text);
-      font: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      text-align: left;
-      white-space: nowrap;
-      cursor: pointer;
+      box-shadow: none;
     }
 
-    .upload-menu-item:hover,
-    .upload-menu-item:focus-visible {
+    .upload-btn.is-secondary:hover {
+      border-color: var(--accent-ring);
       background: var(--surface-hover);
-      outline: none;
+      color: var(--text);
+      box-shadow: none;
     }
 
     .upload-note {
@@ -718,8 +680,6 @@
       .upload-body { padding: 0 16px 16px; }
       .dropzone { padding: 16px; }
       .dropzone-actions { width: 100%; }
-      .upload-menu { width: 100%; }
-      .upload-menu-panel { left: 0; right: 0; min-width: 0; }
       .upload-btn { width: 100%; margin-left: 0; }
     }
 
@@ -813,25 +773,23 @@
             </div>
             <div class="dropzone-text">
               <strong>Перетащите файлы или папки сюда</strong>
-              <span>или нажмите «Загрузить» и выберите файл либо папку</span>
+              <span>или нажмите «Загрузить файл» либо «Загрузить папку»</span>
             </div>
             <div class="dropzone-actions">
-              <div class="upload-menu" id="uploadMenuWrap">
-                <button type="button" class="download upload-btn" id="chooseBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="uploadMenu">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 16V4m0 0 4.2 4.2M12 4 7.8 8.2"/>
-                    <path d="M4.5 16.5v1.8a2.2 2.2 0 0 0 2.2 2.2h10.6a2.2 2.2 0 0 0 2.2-2.2v-1.8"/>
-                  </svg>
-                  <span>Загрузить</span>
-                  <svg class="upload-menu-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="m6 9 6 6 6-6"/>
-                  </svg>
-                </button>
-                <div class="upload-menu-panel" id="uploadMenu" role="menu" hidden>
-                  <button type="button" class="upload-menu-item" id="chooseFileBtn" role="menuitem">Выбрать файл</button>
-                  <button type="button" class="upload-menu-item" id="chooseFolderBtn" role="menuitem">Выбрать папку (в ZIP)</button>
-                </div>
-              </div>
+              <button type="button" class="download upload-btn" id="chooseBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 16V4m0 0 4.2 4.2M12 4 7.8 8.2"/>
+                  <path d="M4.5 16.5v1.8a2.2 2.2 0 0 0 2.2 2.2h10.6a2.2 2.2 0 0 0 2.2-2.2v-1.8"/>
+                </svg>
+                <span>Загрузить файл</span>
+              </button>
+              <button type="button" class="download upload-btn is-secondary" id="chooseFolderBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.1c.7 0 1.3.3 1.8.8l1.2 1.2H18a2.5 2.5 0 0 1 2.5 2.5v7.5A2.5 2.5 0 0 1 18 19.5H6a2.5 2.5 0 0 1-2.5-2.5v-9.5Z"/>
+                  <path d="M3.5 10.5h17"/>
+                </svg>
+                <span>Загрузить папку</span>
+              </button>
             </div>
           </div>
           <p class="upload-note">Файлы сохраняются как есть, а папки сразу упаковываются в ZIP-архив на компьютере, где запущен сервер. Существующие файлы не перезаписываются — при совпадении имени добавится номер.</p>
@@ -887,10 +845,7 @@
       const fileInput = document.getElementById('fileInput');
       const folderInput = document.getElementById('folderInput');
       const chooseBtn = document.getElementById('chooseBtn');
-      const chooseFileBtn = document.getElementById('chooseFileBtn');
       const chooseFolderBtn = document.getElementById('chooseFolderBtn');
-      const uploadMenu = document.getElementById('uploadMenu');
-      const uploadMenuWrap = document.getElementById('uploadMenuWrap');
 
       const svg = (body) =>
         `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
@@ -1206,11 +1161,6 @@
 
         item.append(head, bar);
         return { item, status, fill };
-      }
-
-      function setUploadMenu(open) {
-        uploadMenu.hidden = !open;
-        chooseBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
       }
 
       function enqueueFiles(rawList) {
@@ -1576,38 +1526,17 @@
           return;
         }
 
-        setUploadMenu(false);
         openFilePicker();
       });
 
       chooseBtn.addEventListener('click', (event) => {
         event.stopPropagation();
-        setUploadMenu(uploadMenu.hidden);
-      });
-
-      chooseFileBtn.addEventListener('click', (event) => {
-        event.stopPropagation();
-        setUploadMenu(false);
         openFilePicker();
       });
 
       chooseFolderBtn.addEventListener('click', (event) => {
         event.stopPropagation();
-        setUploadMenu(false);
         openFolderPicker();
-      });
-
-      document.addEventListener('click', (event) => {
-        if (!uploadMenu.hidden && !uploadMenuWrap.contains(event.target)) {
-          setUploadMenu(false);
-        }
-      });
-
-      document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && !uploadMenu.hidden) {
-          setUploadMenu(false);
-          chooseBtn.focus();
-        }
       });
 
       fileInput.addEventListener('change', () => {
