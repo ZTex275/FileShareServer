@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace FileShareServer;
 
 /// <summary>
-/// Не даёт запустить несколько фоновых копий с несколькими значками в трее.
+/// Не даёт запустить несколько фоновых копий сервера.
 /// Повторный запуск просит уже работающую копию открыть панель управления.
 /// </summary>
 internal sealed class SingleInstanceLock : IDisposable
@@ -55,7 +55,7 @@ internal sealed class SingleInstanceLock : IDisposable
         }
 
         // Повторяем несколько раз: уже работающая копия могла ещё создавать скрытое окно.
-        // Повторные открытия гасятся защитой от дублей в WebTrayContext.
+        // Повторные открытия гасятся защитой от дублей в BackgroundContext.
         for (var attempt = 0; attempt < 3; attempt++)
         {
             if (attempt > 0)

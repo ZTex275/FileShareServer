@@ -133,9 +133,13 @@ internal static class Program
             OpenUrlSilently(url);
         }
 
+        // Если программу запустили из консоли (cmd, PowerShell, dotnet run), подключаемся
+        // к ней, чтобы закрытие консоли останавливало фоновый сервер.
+        AttachConsole(AttachParentProcess);
+
         try
         {
-            using var context = new WebTrayContext(server, url);
+            using var context = new BackgroundContext(server, url);
             server.ShutdownRequested = context.RequestExit;
             Application.Run(context);
             return 0;

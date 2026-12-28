@@ -11,8 +11,6 @@ internal static class AppIcon
 {
     private const string ResourceName = "FileShareServer.app.ico";
 
-    public static Icon LoadTray() => Load(SystemInformation.SmallIconSize);
-
     public static Icon LoadWindow() => Load(SystemInformation.IconSize);
 
     private static Icon Load(Size size)
