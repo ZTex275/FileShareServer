@@ -94,6 +94,8 @@ internal static class Program
             return 1;
         }
 
+        AppStateStore.Default.SyncUploadedShares(catalog, uploads.DirectoryPath);
+
         ApplicationConfiguration.Initialize();
 
         var server = new ShareServer(catalog, options.Port, uploads);
@@ -234,6 +236,7 @@ internal static class Program
         }
 
         var uploads = new UploadStore(options.UploadDirectory ?? UploadStore.GetDefaultDirectory());
+        AppStateStore.Default.SyncUploadedShares(catalog, uploads.DirectoryPath);
         await using var server = new ShareServer(catalog, port, uploads);
         try
         {

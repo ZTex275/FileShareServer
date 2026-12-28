@@ -176,6 +176,12 @@ public sealed class ShareServer : IAsyncDisposable
             try
             {
                 var saved = await _uploads.SaveAsync(fileName, context.Request.Body, context.RequestAborted);
+                var status = _catalog.TryAdd(saved.FullPath, out _, out _);
+                if (status is AddShareStatus.Added or AddShareStatus.Duplicate)
+                {
+                    AppStateStore.Default.RecordUploadedShare(_uploads.DirectoryPath, saved.FullPath);
+                }
+
                 return Results.Json(new UploadResponse(true, saved.SavedName, saved.Bytes, null));
             }
             catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)

@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
+using System.Threading.Channels;
 
 namespace FileShareServer;
 
@@ -10,17 +12,55 @@ public sealed record AdminLinkDto(string Label, string Url, bool Local);
 
 public sealed record AdminShareDto(int Id, string Name, string Kind, long? Size);
 
+public sealed record AdminUploadedFileDto(
+    string Name,
+    string FullPath,
+    long Size,
+    DateTime ModifiedUtc,
+    bool Shared,
+    int? ItemId);
+
 public sealed record AdminOverviewDto(
     string HostName,
     int Port,
     string UploadDirectory,
+    bool UploadFolderExists,
+    IReadOnlyList<AdminUploadedFileDto> UploadedFiles,
     IReadOnlyList<AdminShareDto> Items,
     IReadOnlyList<AdminNetworkDto> Networks,
-    IReadOnlyList<AdminLinkDto> Links);
+    IReadOnlyList<AdminLinkDto> Links,
+    SmbSettingsDto Smb);
 
-public sealed record AdminSendRequest(int ItemId, string? Host, string? Destination);
+public sealed record AdminSendRequest(
+    int ItemId,
+    string? Host,
+    string? Destination,
+    string? Username = null,
+    string? Password = null,
+    bool? RememberPassword = null,
+    string? SendId = null);
+
+public sealed record AdminSendCancelRequest(string? SendId);
+
+public sealed record AdminSmbSettingsRequest(
+    string? Destination,
+    string? Username,
+    string? Password,
+    bool RememberPassword);
+
+public sealed record AdminSmbRequest(
+    string? Host,
+    string? Destination,
+    string? Username,
+    string? Password,
+    string? Path = null,
+    string? NewName = null,
+    string? Content = null,
+    string? Encoding = null);
 
 public sealed record AdminRemoveRequest(int ItemId);
+
+public sealed record AdminUploadDeleteRequest(string? Name);
 
 public sealed record AdminUploadResponse(bool Ok, string? Name, long Size, bool Shared, string? Error);
 
@@ -34,6 +74,7 @@ public static class AdminApi
     public const string HeaderName = "X-FileShare-Admin";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly SemaphoreSlim ScanLock = new(1, 1);
+    private static readonly ConcurrentDictionary<string, CancellationTokenSource> ActiveSends = new();
 
     public static bool IsLocalRequest(HttpContext context)
     {
@@ -95,13 +136,49 @@ public static class AdminApi
                 .Select(link => new AdminLinkDto(link.Label, link.Url, link.Local))
                 .ToArray();
 
+            var uploadedFiles = GetUploadedFiles(uploads.DirectoryPath, catalog);
+
             return Results.Json(new AdminOverviewDto(
                 Environment.MachineName,
                 port,
                 uploads.DirectoryPath,
+                Directory.Exists(uploads.DirectoryPath),
+                uploadedFiles,
                 items,
                 networks,
-                links));
+                links,
+                AppStateStore.Default.GetSmbSettings()));
+        });
+
+        app.MapPost("/api/admin/smb-settings", async (HttpContext context) =>
+        {
+            if (!IsAdminRequest(context))
+            {
+                return Results.NotFound();
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+
+            AdminSmbSettingsRequest? request;
+            try
+            {
+                request = await JsonSerializer.DeserializeAsync<AdminSmbSettingsRequest>(
+                    context.Request.Body, JsonOptions, context.RequestAborted);
+            }
+            catch (JsonException)
+            {
+                return Results.Json(new { ok = false, error = "Некорректный запрос." }, statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            if (request is null)
+            {
+                return Results.Json(new { ok = false, error = "Некорректный запрос." }, statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            AppStateStore.Default.SaveSmbSettings(
+                request.Destination, request.Username, request.Password, request.RememberPassword);
+
+            return Results.Json(new { ok = true, smb = AppStateStore.Default.GetSmbSettings() });
         });
 
         app.MapPost("/api/admin/upload", async (HttpContext context) =>
@@ -136,6 +213,11 @@ public static class AdminApi
                 var saved = await uploads.SaveAsync(fileName, context.Request.Body, context.RequestAborted);
                 var status = catalog.TryAdd(saved.FullPath, out _, out var addError);
                 var shared = status is AddShareStatus.Added or AddShareStatus.Duplicate;
+                if (shared)
+                {
+                    AppStateStore.Default.RecordUploadedShare(uploads.DirectoryPath, saved.FullPath);
+                }
+
                 return Results.Json(new AdminUploadResponse(
                     true,
                     saved.SavedName,
@@ -180,7 +262,108 @@ public static class AdminApi
                 return Results.Json(new { ok = false, error = "Некорректный запрос." }, statusCode: StatusCodes.Status400BadRequest);
             }
 
-            return Results.Json(new { ok = catalog.Remove(request.ItemId) });
+            var existing = catalog.Find(request.ItemId);
+            var removed = catalog.Remove(request.ItemId);
+            if (removed && existing is not null)
+            {
+                AppStateStore.Default.RemoveUploadedShare(existing.FullPath);
+            }
+
+            return Results.Json(new { ok = removed });
+        });
+
+        app.MapPost("/api/admin/upload-delete", async (HttpContext context) =>
+        {
+            if (!IsAdminRequest(context))
+            {
+                return Results.NotFound();
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+
+            AdminUploadDeleteRequest? request;
+            try
+            {
+                request = await JsonSerializer.DeserializeAsync<AdminUploadDeleteRequest>(
+                    context.Request.Body, JsonOptions, context.RequestAborted);
+            }
+            catch (JsonException)
+            {
+                request = null;
+            }
+
+            if (request is null || string.IsNullOrWhiteSpace(request.Name))
+            {
+                return Results.Json(new { ok = false, error = "Некорректный запрос." }, statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var name = request.Name.Trim();
+            if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                name.Contains('\\') ||
+                name.Contains('/') ||
+                name is "." or "..")
+            {
+                return Results.Json(new { ok = false, error = "Недопустимое имя файла." }, statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(uploads.DirectoryPath));
+            var fullPath = Path.GetFullPath(Path.Combine(directory, name));
+            if (!string.Equals(Path.GetDirectoryName(fullPath), directory, StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.Json(new { ok = false, error = "Недопустимое имя файла." }, statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            try
+            {
+                if (File.Exists(fullPath))
+                {
+                    File.Delete(fullPath);
+                }
+                else if (Directory.Exists(fullPath))
+                {
+                    return Results.Json(new { ok = false, error = "Это папка — удалять можно только файлы из списка." });
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                return Results.Json(new { ok = false, error = $"Не удалось удалить файл: {ex.Message}" });
+            }
+
+            RemoveSharesUnder(catalog, fullPath, isExactPath: true);
+            AppStateStore.Default.RemoveUploadedShare(fullPath);
+            return Results.Json(new { ok = true });
+        });
+
+        app.MapPost("/api/admin/upload-folder-delete", (HttpContext context) =>
+        {
+            if (!IsAdminRequest(context))
+            {
+                return Results.NotFound();
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+
+            var directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(uploads.DirectoryPath));
+            if (string.Equals(Path.GetPathRoot(directory), directory, StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.Json(new { ok = false, error = "Нельзя удалить корень диска." });
+            }
+
+            try
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                return Results.Json(new { ok = false, error = $"Не удалось удалить папку с файлами: {ex.Message}" });
+            }
+
+            RemoveSharesUnder(catalog, directory, isExactPath: false);
+            AppStateStore.Default.ClearUploadedShares(directory);
+            return Results.Json(new { ok = true });
         });
 
         app.MapPost("/api/admin/shutdown", (HttpContext context) =>
@@ -256,30 +439,217 @@ public static class AdminApi
             }
             catch (JsonException)
             {
-                return Results.Json(new SmbSendOutcome(false, "Некорректный запрос.", null, null, 0, 0, [], null));
+                request = null;
             }
 
             if (request is null)
             {
-                return Results.Json(new SmbSendOutcome(false, "Некорректный запрос.", null, null, 0, 0, [], null));
+                return await WriteSendErrorAsync(context, "Некорректный запрос.");
             }
 
             var item = catalog.Find(request.ItemId);
             if (item is null)
             {
-                return Results.Json(new SmbSendOutcome(false, "Такого файла или папки уже нет в списке доступных.", null, null, 0, 0, [], null));
+                return await WriteSendErrorAsync(context, "Такого файла или папки уже нет в списке доступных.");
             }
 
-            if (string.IsNullOrWhiteSpace(request.Host) ||
-                !IPAddress.TryParse(request.Host.Trim(), out var host) ||
-                !IsSupportedTarget(host))
+            if (!TryResolveHost(request.Host, out var host))
             {
-                return Results.Json(new SmbSendOutcome(false, "Укажите IP-адрес компьютера в локальной сети.", null, null, 0, 0, [], null));
+                return await WriteSendErrorAsync(context, "Укажите IP-адрес компьютера в локальной сети.");
+            }
+
+            var state = AppStateStore.Default;
+            // Сначала берём ранее сохранённый пароль, если поле в панели оставили пустым,
+            // и только потом сохраняем настройки (в том числе снятие флажка «Запомнить»).
+            var effectivePassword = string.IsNullOrEmpty(request.Password)
+                ? state.GetSavedSmbPassword(request.Username)
+                : request.Password;
+            state.SaveSmbSettings(request.Destination, request.Username, request.Password, request.RememberPassword ?? true);
+
+            var sendId = string.IsNullOrWhiteSpace(request.SendId)
+                ? Guid.NewGuid().ToString("N")
+                : request.SendId.Trim();
+            var sendCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            ActiveSends[sendId] = sendCts;
+            Task<SmbSendOutcome>? sendTask = null;
+
+            try
+            {
+                context.Response.ContentType = "application/x-ndjson; charset=utf-8";
+                var cancellationToken = sendCts.Token;
+                var channel = Channel.CreateUnbounded<SmbProgress>(new UnboundedChannelOptions
+                {
+                    SingleReader = true,
+                    SingleWriter = false,
+                });
+
+                sendTask = Task.Run(async () =>
+                {
+                    try
+                    {
+                        try
+                        {
+                            return await SmbSender.SendAsync(
+                                item,
+                                host,
+                                request.Destination,
+                                request.Username,
+                                effectivePassword,
+                                progress => channel.Writer.TryWrite(progress),
+                                cancellationToken);
+                        }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                        {
+                            return new SmbSendOutcome(
+                                false,
+                                "Отправка отменена.",
+                                null,
+                                null,
+                                0,
+                                0,
+                                [],
+                                null,
+                                Cancelled: true);
+                        }
+                    }
+                    finally
+                    {
+                        channel.Writer.TryComplete();
+                    }
+                }, CancellationToken.None);
+
+                try
+                {
+                    await foreach (var progress in channel.Reader.ReadAllAsync(context.RequestAborted))
+                    {
+                        await WriteNdjsonAsync(context, new { type = "progress", progress }, context.RequestAborted);
+                    }
+
+                    SmbSendOutcome outcome;
+                    try
+                    {
+                        outcome = await sendTask;
+                    }
+                    catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+                    {
+                        return Results.Empty;
+                    }
+                    catch (Exception ex)
+                    {
+                        outcome = new SmbSendOutcome(
+                            false,
+                            $"Не удалось выполнить отправку: {ex.Message}",
+                            null,
+                            null,
+                            0,
+                            0,
+                            [],
+                            ex.Message);
+                    }
+
+                    await WriteNdjsonAsync(context, new { type = "result", outcome }, context.RequestAborted);
+                    return Results.Empty;
+                }
+                catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+                {
+                    return Results.Empty;
+                }
+                catch (IOException)
+                {
+                    // Браузер закрыл соединение — копирование уже отменено через RequestAborted.
+                    return Results.Empty;
+                }
+            }
+            finally
+            {
+                if (ActiveSends.TryGetValue(sendId, out var currentCts) && ReferenceEquals(currentCts, sendCts))
+                {
+                    ActiveSends.TryRemove(sendId, out _);
+                }
+
+                if (sendTask is null)
+                {
+                    sendCts.Dispose();
+                }
+                else
+                {
+                    // Освобождаем CTS после завершения копирования, а не раньше:
+                    // запрос отмены может прийти в последний момент.
+                    _ = sendTask.ContinueWith(
+                        _ => sendCts.Dispose(),
+                        CancellationToken.None,
+                        TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default);
+                }
+            }
+        });
+
+        app.MapPost("/api/admin/send/cancel", async (HttpContext context) =>
+        {
+            if (!IsAdminRequest(context))
+            {
+                return Results.NotFound();
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+
+            AdminSendCancelRequest? request;
+            try
+            {
+                request = await JsonSerializer.DeserializeAsync<AdminSendCancelRequest>(
+                    context.Request.Body, JsonOptions, context.RequestAborted);
+            }
+            catch (JsonException)
+            {
+                request = null;
+            }
+
+            if (request is null || string.IsNullOrWhiteSpace(request.SendId))
+            {
+                return Results.Json(new { ok = false, error = "Некорректный запрос." }, statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            if (ActiveSends.TryGetValue(request.SendId.Trim(), out var cts))
+            {
+                try
+                {
+                    cts.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+
+                return Results.Json(new { ok = true });
+            }
+
+            return Results.Json(new { ok = false, error = "Передача уже завершена." });
+        });
+
+        app.MapPost("/api/admin/smb/list", async (HttpContext context) =>
+        {
+            if (!IsAdminRequest(context))
+            {
+                return Results.NotFound();
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+            var request = await ReadJsonAsync<AdminSmbRequest>(context);
+            if (request is null || !TryResolveHost(request.Host, out var host))
+            {
+                return Results.Json(new SmbListOutcome(
+                    false,
+                    "Укажите IP-адрес компьютера в локальной сети.",
+                    null,
+                    null,
+                    []));
             }
 
             try
             {
-                var outcome = await SmbSender.SendAsync(item, host, request.Destination, context.RequestAborted);
+                var password = ResolveSmbPassword(request);
+                var outcome = await Task.Run(
+                    () => SmbBrowser.List(host, request.Destination, request.Username, password, request.Path, context.RequestAborted),
+                    context.RequestAborted);
                 return Results.Json(outcome);
             }
             catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
@@ -287,6 +657,254 @@ public static class AdminApi
                 return Results.Empty;
             }
         });
+
+        app.MapPost("/api/admin/smb/rename", async (HttpContext context) =>
+        {
+            if (!IsAdminRequest(context))
+            {
+                return Results.NotFound();
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+            var request = await ReadJsonAsync<AdminSmbRequest>(context);
+            if (request is null || !TryResolveHost(request.Host, out var host))
+            {
+                return Results.Json(new SmbOperationOutcome(false, "Укажите IP-адрес компьютера в локальной сети."));
+            }
+
+            try
+            {
+                var password = ResolveSmbPassword(request);
+                var outcome = await Task.Run(
+                    () => SmbBrowser.Rename(
+                        host, request.Destination, request.Username, password, request.Path, request.NewName, context.RequestAborted),
+                    context.RequestAborted);
+                return Results.Json(outcome);
+            }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+            {
+                return Results.Empty;
+            }
+        });
+
+        app.MapPost("/api/admin/smb/delete", async (HttpContext context) =>
+        {
+            if (!IsAdminRequest(context))
+            {
+                return Results.NotFound();
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+            var request = await ReadJsonAsync<AdminSmbRequest>(context);
+            if (request is null || !TryResolveHost(request.Host, out var host))
+            {
+                return Results.Json(new SmbOperationOutcome(false, "Укажите IP-адрес компьютера в локальной сети."));
+            }
+
+            try
+            {
+                var password = ResolveSmbPassword(request);
+                var outcome = await Task.Run(
+                    () => SmbBrowser.Delete(host, request.Destination, request.Username, password, request.Path, context.RequestAborted),
+                    context.RequestAborted);
+                return Results.Json(outcome);
+            }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+            {
+                return Results.Empty;
+            }
+        });
+
+        app.MapPost("/api/admin/smb/read", async (HttpContext context) =>
+        {
+            if (!IsAdminRequest(context))
+            {
+                return Results.NotFound();
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+            var request = await ReadJsonAsync<AdminSmbRequest>(context);
+            if (request is null || !TryResolveHost(request.Host, out var host))
+            {
+                return Results.Json(new SmbTextOutcome(false, "Укажите IP-адрес компьютера в локальной сети."));
+            }
+
+            try
+            {
+                var password = ResolveSmbPassword(request);
+                var outcome = await Task.Run(
+                    () => SmbBrowser.ReadText(host, request.Destination, request.Username, password, request.Path, context.RequestAborted),
+                    context.RequestAborted);
+                return Results.Json(outcome);
+            }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+            {
+                return Results.Empty;
+            }
+        });
+
+        app.MapPost("/api/admin/smb/write", async (HttpContext context) =>
+        {
+            if (!IsAdminRequest(context))
+            {
+                return Results.NotFound();
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+            var request = await ReadJsonAsync<AdminSmbRequest>(context);
+            if (request is null || !TryResolveHost(request.Host, out var host))
+            {
+                return Results.Json(new SmbOperationOutcome(false, "Укажите IP-адрес компьютера в локальной сети."));
+            }
+
+            try
+            {
+                var password = ResolveSmbPassword(request);
+                var outcome = await Task.Run(
+                    () => SmbBrowser.WriteText(
+                        host,
+                        request.Destination,
+                        request.Username,
+                        password,
+                        request.Path,
+                        request.Content,
+                        request.Encoding,
+                        context.RequestAborted),
+                    context.RequestAborted);
+                return Results.Json(outcome);
+            }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+            {
+                return Results.Empty;
+            }
+        });
+    }
+
+    private static List<AdminUploadedFileDto> GetUploadedFiles(string directory, ShareCatalog catalog)
+    {
+        var files = new List<AdminUploadedFileDto>();
+        if (!Directory.Exists(directory))
+        {
+            return files;
+        }
+
+        var sharesByPath = new Dictionary<string, ShareItem>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in catalog.Snapshot())
+        {
+            sharesByPath[item.FullPath] = item;
+        }
+
+        try
+        {
+            foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly))
+            {
+                var fullPath = Path.GetFullPath(path);
+                var info = new FileInfo(fullPath);
+                long size;
+                DateTime modifiedUtc;
+                try
+                {
+                    size = info.Length;
+                    modifiedUtc = info.LastWriteTimeUtc;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    size = 0;
+                    modifiedUtc = DateTime.MinValue;
+                }
+
+                sharesByPath.TryGetValue(fullPath, out var share);
+                files.Add(new AdminUploadedFileDto(
+                    Path.GetFileName(fullPath),
+                    fullPath,
+                    size,
+                    modifiedUtc,
+                    share is not null,
+                    share?.Id));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // Если папку не удалось прочитать, список загруженных файлов будет пустым.
+        }
+
+        files.Sort((left, right) => StringComparer.OrdinalIgnoreCase.Compare(left.Name, right.Name));
+        return files;
+    }
+
+    private static void RemoveSharesUnder(ShareCatalog catalog, string path, bool isExactPath)
+    {
+        var normalized = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        var prefix = normalized + Path.DirectorySeparatorChar;
+        foreach (var item in catalog.Snapshot())
+        {
+            var itemPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(item.FullPath));
+            var matches = isExactPath
+                ? string.Equals(itemPath, normalized, StringComparison.OrdinalIgnoreCase)
+                : string.Equals(itemPath, normalized, StringComparison.OrdinalIgnoreCase) ||
+                  itemPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+            if (matches)
+            {
+                catalog.Remove(item.Id);
+            }
+        }
+    }
+
+    private static string? ResolveSmbPassword(AdminSmbRequest request) =>
+        string.IsNullOrEmpty(request.Password)
+            ? AppStateStore.Default.GetSavedSmbPassword(request.Username)
+            : request.Password;
+
+    private static async Task<T?> ReadJsonAsync<T>(HttpContext context)
+    {
+        try
+        {
+            return await JsonSerializer.DeserializeAsync<T>(context.Request.Body, JsonOptions, context.RequestAborted);
+        }
+        catch (JsonException)
+        {
+            return default;
+        }
+    }
+
+    private static bool TryResolveHost(string? rawHost, out IPAddress host)
+    {
+        host = IPAddress.None;
+        return !string.IsNullOrWhiteSpace(rawHost) &&
+               IPAddress.TryParse(rawHost.Trim(), out var parsed) &&
+               IsSupportedTarget(parsed) &&
+               (host = parsed) is not null;
+    }
+
+    private static async Task<IResult> WriteSendErrorAsync(HttpContext context, string message)
+    {
+        context.Response.ContentType = "application/x-ndjson; charset=utf-8";
+        try
+        {
+            await WriteNdjsonAsync(
+                context,
+                new
+                {
+                    type = "result",
+                    outcome = new SmbSendOutcome(false, message, null, null, 0, 0, [], null),
+                },
+                context.RequestAborted);
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+        }
+        catch (IOException)
+        {
+        }
+
+        return Results.Empty;
+    }
+
+    private static async Task WriteNdjsonAsync<T>(HttpContext context, T payload, CancellationToken cancellationToken)
+    {
+        var json = JsonSerializer.Serialize(payload, JsonOptions);
+        await context.Response.WriteAsync(json + "\n", cancellationToken);
+        await context.Response.Body.FlushAsync(cancellationToken);
     }
 
     private static bool IsSupportedTarget(IPAddress address)

@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>FileShareServer</RootNamespace>
     <AssemblyName>FileShareServer</AssemblyName>
-    <Version>1.3.0</Version>
+    <Version>1.5.0</Version>
     <Product>FileShareServer</Product>
     <Description>Простая передача файлов и папок по локальной сети через браузер.</Description>
     <!-- Приложение запускается только через Kestrel; IIS и статические веб-ресурсы не используются. -->

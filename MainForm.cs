@@ -79,6 +79,7 @@ public sealed class MainForm : Form
         _catalog = catalog;
         _uploads = new UploadStore(options.UploadDirectory ?? UploadStore.GetDefaultDirectory());
         _uploads.FileUploaded += OnFileUploaded;
+        AppStateStore.Default.SyncUploadedShares(_catalog, _uploads.DirectoryPath);
         _initialPort = options.Port;
         _server = new ShareServer(catalog, options.Port, _uploads);
         _server.ShutdownRequested = RequestShutdownFromWeb;
@@ -1166,6 +1167,8 @@ public sealed class MainForm : Form
         {
             Directory.CreateDirectory(dialog.SelectedPath);
             _uploads.SetDirectory(dialog.SelectedPath);
+            AppStateStore.Default.SyncUploadedShares(_catalog, _uploads.DirectoryPath);
+            RefreshFiles(updateStatus: false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -1262,6 +1265,7 @@ public sealed class MainForm : Form
 
         if (_catalog.Remove(item.Id))
         {
+            AppStateStore.Default.RemoveUploadedShare(item.FullPath);
             RefreshFiles(updateStatus: false);
             _filesStatus.ForeColor = MutedText;
             _filesStatus.Text = $"Убрано: {item.Name}";
@@ -1273,6 +1277,11 @@ public sealed class MainForm : Form
         if (_catalog.Count == 0)
         {
             return;
+        }
+
+        foreach (var item in _catalog.Snapshot())
+        {
+            AppStateStore.Default.RemoveUploadedShare(item.FullPath);
         }
 
         _catalog.Clear();

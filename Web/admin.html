@@ -560,6 +560,43 @@
     .text-input:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 1px; border-color: var(--accent); }
 
     .field-hint { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+
+    .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .field-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .field-group-wide { grid-column: 1 / -1; }
+
+    .check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      color: var(--text-soft);
+      font-size: 13px;
+      line-height: 1.45;
+      cursor: pointer;
+    }
+
+    .check-row input { width: 16px; height: 16px; margin: 2px 0 0; flex: none; accent-color: var(--accent); cursor: pointer; }
+    .check-row input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .send-progress {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 13px 15px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--hint-bg);
+    }
+
+    .send-progress-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 650; }
+    .send-progress-head span { min-width: 0; overflow-wrap: anywhere; }
+    .send-progress-head strong { flex: none; color: var(--accent-ink); }
+    .send-progress-bar { height: 8px; overflow: hidden; border-radius: 999px; background: var(--border); }
+    .send-progress-bar span { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-hover)); transition: width .18s ease; }
+    .send-progress.is-indeterminate .send-progress-bar span { width: 35%; animation: progress-slide 1.1s ease-in-out infinite; }
+    .send-progress-meta { color: var(--text-soft); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
+    .send-progress-file { color: var(--muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+
     .field-hint code {
       padding: 1px 5px;
       border: 1px solid var(--chip-border);
@@ -571,6 +608,209 @@
       overflow-wrap: anywhere;
       word-break: break-word;
     }
+
+    .send-actions { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; }
+    .send-actions .primary-btn { flex: 1 1 260px; }
+
+    .cancel-btn {
+      min-height: 48px;
+      padding: 0 18px;
+      border-color: var(--danger-fg);
+      background: transparent;
+      color: var(--danger-fg);
+    }
+
+    .cancel-btn:hover:not(:disabled) { background: var(--danger-bg); border-color: var(--danger-fg); }
+
+    .subhead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+
+    .subhead h3 { margin: 0; font-size: 13.5px; font-weight: 650; }
+
+    .folder-delete-btn {
+      min-height: 36px;
+      padding: 0 13px;
+      border: 1px solid var(--danger-fg);
+      border-radius: 10px;
+      background: transparent;
+      color: var(--danger-fg);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color .15s ease, opacity .15s ease;
+    }
+
+    .folder-delete-btn:hover:not(:disabled) { background: var(--danger-bg); }
+    .folder-delete-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .folder-delete-btn:disabled { cursor: default; opacity: .55; }
+
+    .upload-files-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 260px;
+      overflow-y: auto;
+    }
+
+    .upload-file-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      background: var(--hint-bg);
+    }
+
+    .upload-file-row .item-icon { width: 34px; height: 34px; border-radius: 10px; }
+    .upload-file-row .remove-btn { border-radius: 10px; min-height: 34px; }
+    .upload-file-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .upload-file-name { font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+    .upload-file-meta { margin-top: 1px; color: var(--muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+
+    .remote-browser {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 4px;
+      padding: 15px 16px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--hint-bg);
+    }
+
+    .remote-browser-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .remote-browser-head h3 { margin: 0; font-size: 13.5px; font-weight: 650; }
+    .remote-browser .secondary-btn { min-height: 38px; }
+
+    .remote-path-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+
+    .remote-path-row code {
+      max-width: 100%;
+      padding: 2px 7px;
+      border: 1px solid var(--chip-border);
+      border-radius: 6px;
+      background: var(--chip-bg);
+      color: var(--text);
+      font-family: "Cascadia Mono", Consolas, monospace;
+      font-size: 12px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .remote-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 320px;
+      overflow-y: auto;
+    }
+
+    .remote-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface-solid);
+    }
+
+    .remote-row .item-icon { width: 34px; height: 34px; border-radius: 10px; }
+    .remote-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .remote-name { font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+    .remote-meta { margin-top: 1px; color: var(--muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+    .remote-actions { display: flex; align-items: center; justify-content: flex-end; gap: 5px; flex-wrap: wrap; }
+
+    .mini-btn {
+      min-height: 32px;
+      padding: 0 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      background: var(--surface-solid);
+      color: var(--text);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color .15s ease, border-color .15s ease, opacity .15s ease;
+    }
+
+    .mini-btn:hover { background: var(--surface-hover); border-color: var(--accent-ring); }
+    .mini-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .mini-btn:disabled { cursor: default; opacity: .55; }
+    .mini-btn.danger { color: var(--danger-fg); border-color: rgba(239, 68, 68, .3); }
+    .mini-btn.danger:hover { background: var(--danger-bg); border-color: var(--danger-fg); }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(15, 23, 42, .58);
+    }
+
+    .modal-card {
+      width: min(100%, 840px);
+      max-height: min(92vh, 780px);
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      padding: 20px;
+      border: 1px solid var(--border-strong);
+      border-radius: 20px;
+      background: var(--surface-solid);
+      box-shadow: var(--shadow);
+    }
+
+    .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .modal-head h3 { margin: 0; font-size: 16px; font-weight: 650; }
+    .modal-file { color: var(--muted); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
+
+    .modal-textarea {
+      width: 100%;
+      min-height: 320px;
+      flex: 1;
+      resize: vertical;
+      padding: 12px 13px;
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Cascadia Mono", Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.5;
+      white-space: pre;
+    }
+
+    .modal-textarea:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 1px; border-color: var(--accent); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+    .modal-actions .primary-btn { min-height: 40px; padding: 0 16px; font-size: 13.5px; }
 
     /* Загрузка файлов в раздачу */
     .dropzone {
@@ -689,11 +929,13 @@
     .result { padding: 14px 16px; border: 1px solid; border-radius: 15px; font-size: 13.5px; line-height: 1.55; }
     .result.is-ok { border-color: rgba(34, 197, 94, .3); background: var(--status-bg); }
     .result.is-fail { border-color: rgba(239, 68, 68, .3); background: var(--danger-bg); }
+    .result.is-cancelled { border-color: var(--warn-border); background: var(--warn-bg); }
     .result-head { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; font-weight: 650; }
     .result-icon { display: grid; place-items: center; width: 20px; height: 20px; flex: none; }
     .result-icon svg { width: 19px; height: 19px; }
     .result.is-ok .result-head { color: var(--status-fg); }
     .result.is-fail .result-head { color: var(--danger-fg); }
+    .result.is-cancelled .result-head { color: var(--warn-fg); }
     .result p { margin: 4px 0 0; color: var(--text-soft); overflow-wrap: anywhere; }
     .result code {
       display: inline-block;
@@ -800,6 +1042,7 @@
     .footer a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 
     @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes progress-slide { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
 
     @media (max-width: 760px) {
       .tips { grid-template-columns: 1fr; }
@@ -822,8 +1065,14 @@
       .target-chip { max-width: 100%; }
       .dropzone { padding: 14px; }
       .upload-pick-btn { width: 100%; margin-left: 0; }
+      .field-grid { grid-template-columns: 1fr; }
       .share-row { flex-direction: column; }
       .remove-btn { min-height: 36px; }
+      .send-actions { flex-direction: column; }
+      .send-actions .primary-btn, .cancel-btn { width: 100%; }
+      .remote-row { flex-wrap: wrap; }
+      .remote-actions { width: 100%; justify-content: flex-start; }
+      .folder-delete-btn { width: 100%; }
     }
 
     @media (max-width: 380px) {
@@ -937,6 +1186,18 @@
           </div>
           <p class="field-hint">Файлы сохраняются в папку приёма <code id="uploadDirPath">…</code> и сразу появляются в списке ниже: их можно скачать по ссылке для получателей или отправить на другой ПК по SMB. Папки и уже открытые пути добавляются при запуске сервера или в окне <code>--window</code>.</p>
           <ul class="upload-list" id="uploadList" aria-live="polite" hidden></ul>
+
+          <div class="subhead">
+            <h3>Загруженные файлы в папке приёма <span class="count" id="uploadedFilesCount" hidden></span></h3>
+            <button type="button" class="folder-delete-btn" id="deleteUploadFolderBtn" hidden>Удалить всю папку с файлами</button>
+          </div>
+          <div class="upload-files-list" id="uploadedFilesList" aria-live="polite">
+            <p class="inline-state">Загружаем список файлов из папки приёма…</p>
+          </div>
+
+          <div class="subhead">
+            <h3>Доступно получателям для скачивания и SMB</h3>
+          </div>
           <div class="share-list" id="itemsList" role="radiogroup" aria-label="Файлы и папки для передачи">
             <p class="inline-state">Загружаем список файлов…</p>
           </div>
@@ -980,17 +1241,64 @@
         </div>
 
         <div class="send-body">
-          <p class="field-hint">Выберите файл или папку в блоке 2 и компьютер в блоке 3, затем укажите папку назначения и нажмите «Отправить».</p>
+          <p class="field-hint">Выберите файл или папку в блоке 2 и компьютер в блоке 3, затем проверьте папку назначения и нажмите «Отправить».</p>
 
-          <label class="field-label" for="destInput">Папка на том компьютере <span class="optional">необязательно</span></label>
-          <input class="text-input" id="destInput" type="text" placeholder="\\ПК\Share — оставьте пустым для папки «Загрузки»" autocomplete="off" spellcheck="false">
-          <p class="field-hint">Если оставить пустым, файл попадёт в «Загрузки» пользователя на том ПК (нужны права администратора в домене) или в общую папку Users\Public\Downloads. Можно указать свою сетевую папку вида \\ПК\Share.</p>
+          <div class="field-grid">
+            <div class="field-group field-group-wide">
+              <label class="field-label" for="destInput">Папка на том компьютере <span class="optional">необязательно</span></label>
+              <input class="text-input" id="destInput" type="text" placeholder="\\ПК\Share — оставьте пустым для папки «Загрузки»" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="smbUser">Логин на том ПК <span class="optional">если нужен</span></label>
+              <input class="text-input" id="smbUser" type="text" placeholder="DESKTOP\Пользователь или пользователь@домен" autocomplete="username" spellcheck="false">
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="smbPassword">Пароль <span class="optional">если нужен</span></label>
+              <input class="text-input" id="smbPassword" type="password" placeholder="Пароль (если нужен)" autocomplete="current-password">
+            </div>
+          </div>
 
-          <button type="button" class="primary-btn" id="sendBtn" disabled>
-            <span>Сначала выберите компьютер</span>
-          </button>
+          <label class="check-row" for="smbRemember">
+            <input type="checkbox" id="smbRemember" checked>
+            <span>Запомнить папку, логин и пароль на этом ПК (пароль хранится в зашифрованном виде)</span>
+          </label>
+
+          <p class="field-hint">Папка и логин сохраняются автоматически и видны после перезагрузки страницы. Учётные данные используются для подключения к сетевой папке напрямую — заранее открывать её в Проводнике не нужно. Если оставить папку пустой, файл попадёт в «Загрузки» пользователя на том ПК или в общую папку Users\Public\Downloads.</p>
+
+          <div class="send-actions">
+            <button type="button" class="primary-btn" id="sendBtn" disabled>
+              <span>Сначала выберите компьютер</span>
+            </button>
+            <button type="button" class="secondary-btn cancel-btn" id="cancelSendBtn" hidden>Отменить отправку</button>
+          </div>
+
+          <div class="send-progress" id="sendProgress" role="status" aria-live="polite" hidden>
+            <div class="send-progress-head">
+              <span id="sendProgressTitle">Подготовка…</span>
+              <strong id="sendProgressPercent"></strong>
+            </div>
+            <div class="send-progress-bar"><span id="sendProgressFill"></span></div>
+            <div class="send-progress-meta" id="sendProgressMeta">Передано 0 Б</div>
+            <div class="send-progress-file" id="sendProgressFile" hidden></div>
+          </div>
 
           <div class="result" id="sendResult" role="status" aria-live="polite" hidden></div>
+
+          <div class="remote-browser" id="remoteBrowser">
+            <div class="remote-browser-head">
+              <h3>Файлы в папке на том компьютере</h3>
+              <button type="button" class="secondary-btn" id="browseSmbBtn" disabled>Показать файлы</button>
+            </div>
+            <p class="field-hint">После успешного подключения здесь появится список всех файлов в папке назначения. Файлы и папки можно переименовать или удалить, а текстовые файлы — открыть и изменить содержимое.</p>
+            <div class="remote-path-row" id="remotePathRow" hidden>
+              <span>Папка:</span>
+              <code id="remoteFolderPath"></code>
+              <button type="button" class="mini-btn" id="remoteUpBtn" hidden>Наверх</button>
+            </div>
+            <div id="remoteContent" aria-live="polite">
+              <p class="inline-state">Сначала выберите компьютер в блоке 3, затем нажмите «Показать файлы».</p>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1038,6 +1346,22 @@
     </footer>
   </div>
 
+  <div class="modal-backdrop" id="editorModal" hidden role="dialog" aria-modal="true" aria-labelledby="editorTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="editorTitle">Редактирование файла</h3>
+        <button type="button" class="ghost-btn" id="editorCloseBtn" title="Закрыть" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="modal-file" id="editorFilePath"></div>
+      <textarea class="modal-textarea" id="editorText" spellcheck="false" wrap="off" disabled></textarea>
+      <div class="result is-fail" id="editorError" hidden></div>
+      <div class="modal-actions">
+        <button type="button" class="secondary-btn" id="editorCancelBtn">Отмена</button>
+        <button type="button" class="primary-btn" id="editorSaveBtn" disabled>Сохранить</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     (() => {
       'use strict';
@@ -1048,8 +1372,17 @@
       const scanBtn = document.getElementById('scanBtn');
       const itemsList = document.getElementById('itemsList');
       const destInput = document.getElementById('destInput');
+      const smbUser = document.getElementById('smbUser');
+      const smbPassword = document.getElementById('smbPassword');
+      const smbRemember = document.getElementById('smbRemember');
       const sendBtn = document.getElementById('sendBtn');
       const sendResult = document.getElementById('sendResult');
+      const sendProgress = document.getElementById('sendProgress');
+      const sendProgressTitle = document.getElementById('sendProgressTitle');
+      const sendProgressPercent = document.getElementById('sendProgressPercent');
+      const sendProgressFill = document.getElementById('sendProgressFill');
+      const sendProgressMeta = document.getElementById('sendProgressMeta');
+      const sendProgressFile = document.getElementById('sendProgressFile');
       const sendPanel = document.getElementById('sendPanel');
       const targetChip = document.getElementById('targetChip');
       const hostName = document.getElementById('hostName');
@@ -1064,6 +1397,22 @@
       const chooseUploadBtn = document.getElementById('chooseUploadBtn');
       const uploadList = document.getElementById('uploadList');
       const shutdownBtn = document.getElementById('shutdownBtn');
+      const cancelSendBtn = document.getElementById('cancelSendBtn');
+      const uploadedFilesCount = document.getElementById('uploadedFilesCount');
+      const uploadedFilesList = document.getElementById('uploadedFilesList');
+      const deleteUploadFolderBtn = document.getElementById('deleteUploadFolderBtn');
+      const browseSmbBtn = document.getElementById('browseSmbBtn');
+      const remotePathRow = document.getElementById('remotePathRow');
+      const remoteFolderPath = document.getElementById('remoteFolderPath');
+      const remoteUpBtn = document.getElementById('remoteUpBtn');
+      const remoteContent = document.getElementById('remoteContent');
+      const editorModal = document.getElementById('editorModal');
+      const editorFilePath = document.getElementById('editorFilePath');
+      const editorText = document.getElementById('editorText');
+      const editorError = document.getElementById('editorError');
+      const editorSaveBtn = document.getElementById('editorSaveBtn');
+      const editorCancelBtn = document.getElementById('editorCancelBtn');
+      const editorCloseBtn = document.getElementById('editorCloseBtn');
 
       const state = {
         computers: [],
@@ -1072,8 +1421,20 @@
         selectedItemId: null,
         scanning: false,
         sending: false,
+        cancelling: false,
+        sendId: null,
+        sendXhr: null,
         uploading: false,
         port: null,
+        smbLoaded: false,
+        uploadedFiles: [],
+        uploadFolderExists: false,
+        remoteLoading: false,
+        remoteLoaded: false,
+        remoteFolderUnc: null,
+        remoteRelativePath: '',
+        remoteEntries: [],
+        remoteEditing: null,
         renderedLinks: null,
         renderedItems: null,
         renderedNetworks: null
@@ -1153,17 +1514,43 @@
         return value.toLocaleString('ru-RU', { maximumFractionDigits: digits }) + ' ' + units[index];
       }
 
+      function formatDate(value) {
+        if (!value) return '';
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return '';
+        return date.toLocaleString('ru-RU', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+      }
+
       async function adminFetch(url, options = {}) {
         const headers = new Headers(options.headers || {});
         headers.set('X-FileShare-Admin', '1');
         if (!headers.has('Accept')) headers.set('Accept', 'application/json');
         const response = await fetch(url, { ...options, headers, cache: 'no-store' });
         if (!response.ok) {
-          const error = new Error('HTTP ' + response.status);
+          let message = 'HTTP ' + response.status;
+          try {
+            const body = await response.json();
+            if (body && typeof body.error === 'string' && body.error) message = body.error;
+            else if (body && typeof body.message === 'string' && body.message) message = body.message;
+          } catch (parseError) {
+            // Тело ошибки может быть не JSON.
+          }
+          const error = new Error(message);
           error.status = response.status;
           throw error;
         }
         return response.json();
+      }
+
+      function focusCredentialField() {
+        const field = smbUser.value.trim() ? smbPassword : smbUser;
+        if (field) field.focus();
       }
 
       function buildState(options) {
@@ -1281,6 +1668,7 @@
         if (!pc.smb) return;
         state.target = { ip: pc.ip, name: pc.name ? String(pc.name).split('.')[0] : pc.ip };
         sendResult.hidden = true;
+        resetRemoteBrowser();
         renderComputers();
         updateTarget();
         updateSendState();
@@ -1299,6 +1687,7 @@
           targetChip.textContent = 'получатель не выбран';
           targetChip.classList.remove('is-active');
         }
+        updateRemoteControls();
       }
 
       async function scan() {
@@ -1319,6 +1708,7 @@
           state.computers = Array.isArray(data.computers) ? data.computers : [];
           if (state.target && !state.computers.some((pc) => pc.ip === state.target.ip && pc.smb)) {
             state.target = null;
+            resetRemoteBrowser();
             updateTarget();
           }
           renderComputers();
@@ -1412,6 +1802,99 @@
         }
       }
 
+      function renderUploadedFiles() {
+        const files = state.uploadedFiles;
+        const count = files.length;
+        uploadedFilesCount.textContent = count + ' ' + pluralize(count, 'файл', 'файла', 'файлов');
+        uploadedFilesCount.hidden = count === 0;
+        deleteUploadFolderBtn.hidden = !state.uploadFolderExists;
+        uploadedFilesList.replaceChildren();
+
+        if (count === 0) {
+          uploadedFilesList.append(el(
+            'p',
+            'inline-state',
+            state.uploadFolderExists
+              ? 'Папка приёма пуста — загруженных файлов в ней нет.'
+              : 'Папка приёма ещё не создана — она появится при первой загрузке.'
+          ));
+          return;
+        }
+
+        for (const file of files) {
+          const category = categoryFor({ name: file.name, kind: 'file' });
+          const row = el('div', 'upload-file-row');
+          row.append(iconSpan(category, 'item-icon tone-' + category));
+
+          const main = el('div', 'upload-file-main');
+          main.append(el('span', 'upload-file-name', file.name));
+          const metaParts = [formatSize(file.size)];
+          const modified = formatDate(file.modifiedUtc);
+          if (modified) metaParts.push(modified);
+          if (file.shared) metaParts.push('в раздаче');
+          const meta = el('span', 'upload-file-meta', metaParts.join(' · '));
+          meta.title = file.fullPath || file.name;
+          main.append(meta);
+          row.append(main);
+
+          const remove = el('button', 'remove-btn', 'Удалить');
+          remove.type = 'button';
+          remove.title = 'Удалить файл с диска и убрать из раздачи';
+          remove.addEventListener('click', () => deleteUploadedFile(file, remove));
+          row.append(remove);
+          uploadedFilesList.append(row);
+        }
+      }
+
+      async function deleteUploadedFile(file, button) {
+        if (button.disabled) return;
+        if (!window.confirm('Удалить файл «' + file.name + '» с диска? Он исчезнет из папки приёма и из раздачи.')) {
+          return;
+        }
+
+        button.disabled = true;
+        try {
+          const data = await adminFetch('/api/admin/upload-delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: file.name })
+          });
+          if (!data || !data.ok) {
+            throw new Error((data && data.error) || 'Не удалось удалить файл.');
+          }
+          await loadOverview(true);
+        } catch (error) {
+          console.error('Не удалось удалить загруженный файл:', error);
+          button.disabled = false;
+          window.alert('Не удалось удалить файл: ' + error.message);
+        }
+      }
+
+      async function deleteUploadFolder() {
+        if (deleteUploadFolderBtn.disabled) return;
+        if (!window.confirm(
+          'Удалить всю папку приёма вместе со всеми файлами?\n\n' +
+          uploadDirPath.textContent +
+          '\n\nЭто действие нельзя отменить.'
+        )) {
+          return;
+        }
+
+        deleteUploadFolderBtn.disabled = true;
+        try {
+          const data = await adminFetch('/api/admin/upload-folder-delete', { method: 'POST' });
+          if (!data || !data.ok) {
+            throw new Error((data && data.error) || 'Не удалось удалить папку приёма.');
+          }
+          await loadOverview(true);
+        } catch (error) {
+          console.error('Не удалось удалить папку приёма:', error);
+          window.alert('Не удалось удалить папку приёма: ' + error.message);
+        } finally {
+          deleteUploadFolderBtn.disabled = false;
+        }
+      }
+
       function updateSendState() {
         let label;
         if (state.sending) label = 'Копирую…';
@@ -1430,18 +1913,322 @@
         }
         sendBtn.append(el('span', null, label));
         sendBtn.setAttribute('aria-busy', state.sending ? 'true' : 'false');
+        updateRemoteControls();
+      }
+
+      function updateRemoteControls() {
+        browseSmbBtn.disabled = !state.target || state.remoteLoading;
+        remoteUpBtn.hidden = !(state.remoteLoaded && state.remoteRelativePath);
+      }
+
+      function resetRemoteBrowser() {
+        state.remoteLoaded = false;
+        state.remoteEntries = [];
+        state.remoteRelativePath = '';
+        state.remoteFolderUnc = null;
+        remotePathRow.hidden = true;
+        remoteContent.replaceChildren(el(
+          'p',
+          'inline-state',
+          state.target
+            ? 'Нажмите «Показать файлы», чтобы подключиться к папке на компьютере ' + state.target.name + '.'
+            : 'Сначала выберите компьютер в блоке 3, затем нажмите «Показать файлы».'
+        ));
+        updateRemoteControls();
+      }
+
+      function smbRequestBase() {
+        return {
+          host: state.target ? state.target.ip : null,
+          destination: destInput.value.trim() || null,
+          username: smbUser.value.trim() || null,
+          password: smbPassword.value || null
+        };
+      }
+
+      function remoteParentPath(path) {
+        const normalized = String(path || '').replace(/^\\+|\\+$/g, '');
+        const index = normalized.lastIndexOf('\\');
+        return index < 0 ? '' : normalized.slice(0, index);
+      }
+
+      function renderRemoteMessage(message, needsCredentials, detail) {
+        remotePathRow.hidden = true;
+        remoteContent.replaceChildren();
+        const wrap = el('div', 'result is-fail');
+        const head = el('div', 'result-head');
+        head.append(iconSpan('alert', 'result-icon'));
+        head.append(el('span', null, 'Не удалось открыть папку'));
+        wrap.append(head);
+        wrap.append(el('p', null, message || 'Неизвестная ошибка.'));
+        if (needsCredentials) {
+          wrap.append(el('p', null, 'Введите логин и пароль учётной записи того компьютера в полях выше.'));
+        }
+        if (detail) {
+          wrap.append(el('p', 'result-detail', 'Подробности: ' + detail));
+        }
+        remoteContent.append(wrap);
+      }
+
+      function renderRemoteFiles() {
+        remotePathRow.hidden = false;
+        const currentPath = state.remoteFolderUnc
+          ? state.remoteFolderUnc + (state.remoteRelativePath ? '\\' + state.remoteRelativePath : '')
+          : '';
+        remoteFolderPath.textContent = currentPath;
+        remoteFolderPath.title = currentPath;
+        remoteContent.replaceChildren();
+
+        if (state.remoteEntries.length === 0) {
+          remoteContent.append(el('p', 'inline-state', 'В этой папке пока нет файлов.'));
+          updateRemoteControls();
+          return;
+        }
+
+        const list = el('div', 'remote-list');
+        for (const entry of state.remoteEntries) {
+          const row = el('div', 'remote-row');
+          const category = entry.isDirectory ? 'folder' : categoryFor({ name: entry.name, kind: 'file' });
+          row.append(iconSpan(category, 'item-icon tone-' + category));
+
+          const main = el('div', 'remote-main');
+          main.append(el('div', 'remote-name', entry.name));
+          const metaParts = [];
+          if (entry.isDirectory) {
+            metaParts.push('Папка');
+          } else {
+            metaParts.push(formatSize(typeof entry.size === 'number' ? entry.size : -1));
+          }
+          const modified = formatDate(entry.modified);
+          if (modified) metaParts.push(modified);
+          main.append(el('div', 'remote-meta', metaParts.join(' · ')));
+          row.append(main);
+
+          const actions = el('div', 'remote-actions');
+          if (entry.isDirectory) {
+            actions.append(makeMiniButton('Открыть', () => loadRemoteFiles(entry.relativePath)));
+          } else {
+            actions.append(makeMiniButton('Изменить', () => openRemoteEditor(entry)));
+          }
+          actions.append(makeMiniButton('Переименовать', () => renameRemoteEntry(entry)));
+          actions.append(makeMiniButton('Удалить', () => deleteRemoteEntry(entry), 'danger'));
+          row.append(actions);
+          list.append(row);
+        }
+        remoteContent.append(list);
+        updateRemoteControls();
+      }
+
+      function makeMiniButton(label, onClick, extraClass) {
+        const button = el('button', 'mini-btn' + (extraClass ? ' ' + extraClass : ''), label);
+        button.type = 'button';
+        button.addEventListener('click', onClick);
+        return button;
+      }
+
+      async function loadRemoteFiles(relativePath = '') {
+        if (!state.target) {
+          resetRemoteBrowser();
+          return;
+        }
+        if (state.remoteLoading) return;
+
+        state.remoteLoading = true;
+        browseSmbBtn.textContent = 'Загружаю…';
+        updateRemoteControls();
+        remoteContent.replaceChildren(buildState({
+          icon: 'folder',
+          title: 'Подключаюсь к папке…',
+          text: 'Читаю список файлов на компьютере ' + state.target.name + '.'
+        }));
+
+        try {
+          const data = await adminFetch('/api/admin/smb/list', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...smbRequestBase(), path: relativePath || null })
+          });
+
+          if (!data || !data.ok) {
+            state.remoteLoaded = false;
+            state.remoteEntries = [];
+            state.remoteRelativePath = '';
+            state.remoteFolderUnc = data && data.folderUnc ? data.folderUnc : null;
+            renderRemoteMessage(
+              (data && data.message) || 'Не удалось получить список файлов.',
+              Boolean(data && data.needsCredentials),
+              data && data.detail
+            );
+            if (data && data.needsCredentials) {
+              focusCredentialField();
+            }
+            return;
+          }
+
+          state.remoteLoaded = true;
+          state.remoteFolderUnc = data.folderUnc || null;
+          state.remoteRelativePath = data.relativePath || '';
+          state.remoteEntries = Array.isArray(data.entries) ? data.entries : [];
+          renderRemoteFiles();
+        } catch (error) {
+          console.error('Не удалось получить список файлов SMB:', error);
+          state.remoteLoaded = false;
+          state.remoteEntries = [];
+          renderRemoteMessage('Не удалось получить список файлов: ' + error.message, false, null);
+        } finally {
+          state.remoteLoading = false;
+          browseSmbBtn.textContent = 'Показать файлы';
+          updateRemoteControls();
+        }
+      }
+
+      async function renameRemoteEntry(entry) {
+        const proposed = window.prompt('Новое имя для «' + entry.name + '»:', entry.name);
+        if (proposed === null) return;
+        const newName = proposed.trim();
+        if (!newName || newName === entry.name) return;
+
+        try {
+          const data = await adminFetch('/api/admin/smb/rename', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...smbRequestBase(), path: entry.relativePath, newName })
+          });
+          if (!data || !data.ok) {
+            window.alert((data && data.message) || 'Не удалось переименовать.');
+            if (data && data.needsCredentials) focusCredentialField();
+            return;
+          }
+          await loadRemoteFiles(state.remoteRelativePath);
+        } catch (error) {
+          console.error('Не удалось переименовать элемент SMB:', error);
+          window.alert('Не удалось переименовать: ' + error.message);
+        }
+      }
+
+      async function deleteRemoteEntry(entry) {
+        const description = entry.isDirectory
+          ? 'папку «' + entry.name + '» со всем содержимым'
+          : 'файл «' + entry.name + '»';
+        if (!window.confirm('Удалить ' + description + ' на том компьютере?')) return;
+
+        try {
+          const data = await adminFetch('/api/admin/smb/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...smbRequestBase(), path: entry.relativePath })
+          });
+          if (!data || !data.ok) {
+            window.alert((data && data.message) || 'Не удалось удалить.');
+            if (data && data.needsCredentials) focusCredentialField();
+            return;
+          }
+          await loadRemoteFiles(state.remoteRelativePath);
+        } catch (error) {
+          console.error('Не удалось удалить элемент SMB:', error);
+          window.alert('Не удалось удалить: ' + error.message);
+        }
+      }
+
+      function closeRemoteEditor() {
+        editorModal.hidden = true;
+        state.remoteEditing = null;
+        editorText.value = '';
+        editorText.disabled = true;
+        editorSaveBtn.disabled = true;
+        editorError.hidden = true;
+        editorError.textContent = '';
+      }
+
+      async function openRemoteEditor(entry) {
+        state.remoteEditing = { ...entry, encoding: 'utf-8' };
+        editorFilePath.textContent = entry.name + (state.remoteFolderUnc ? ' · ' + state.remoteFolderUnc : '');
+        editorText.value = '';
+        editorText.disabled = true;
+        editorSaveBtn.disabled = true;
+        editorError.hidden = true;
+        editorError.textContent = '';
+        editorModal.hidden = false;
+
+        try {
+          const data = await adminFetch('/api/admin/smb/read', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...smbRequestBase(), path: entry.relativePath })
+          });
+          if (!data || !data.ok) {
+            closeRemoteEditor();
+            window.alert((data && data.message) || 'Не удалось открыть файл.');
+            if (data && data.needsCredentials) focusCredentialField();
+            return;
+          }
+          if (!state.remoteEditing) return;
+          editorText.value = typeof data.content === 'string' ? data.content : '';
+          state.remoteEditing.encoding = data.encoding || 'utf-8';
+          editorText.disabled = false;
+          editorSaveBtn.disabled = false;
+          editorText.focus();
+        } catch (error) {
+          closeRemoteEditor();
+          console.error('Не удалось прочитать файл SMB:', error);
+          window.alert('Не удалось открыть файл: ' + error.message);
+        }
+      }
+
+      async function saveRemoteEditor() {
+        if (!state.remoteEditing || editorSaveBtn.disabled) return;
+        const entry = state.remoteEditing;
+        editorSaveBtn.disabled = true;
+        editorError.hidden = true;
+        editorError.textContent = '';
+
+        try {
+          const data = await adminFetch('/api/admin/smb/write', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...smbRequestBase(),
+              path: entry.relativePath,
+              content: editorText.value,
+              encoding: entry.encoding || 'utf-8'
+            })
+          });
+          if (!data || !data.ok) {
+            editorError.textContent = (data && data.message) || 'Не удалось сохранить файл.';
+            editorError.hidden = false;
+            editorSaveBtn.disabled = false;
+            if (data && data.needsCredentials) {
+              closeRemoteEditor();
+              focusCredentialField();
+            }
+            return;
+          }
+          closeRemoteEditor();
+          await loadRemoteFiles(state.remoteRelativePath);
+        } catch (error) {
+          console.error('Не удалось сохранить файл SMB:', error);
+          editorError.textContent = 'Не удалось сохранить: ' + error.message;
+          editorError.hidden = false;
+          editorSaveBtn.disabled = false;
+        }
       }
 
       function showResult(data, target, itemName) {
         const ok = Boolean(data && data.ok);
-        sendResult.className = 'result ' + (ok ? 'is-ok' : 'is-fail');
+        const cancelled = Boolean(data && data.cancelled);
+        sendResult.className = 'result ' + (ok ? 'is-ok' : cancelled ? 'is-cancelled' : 'is-fail');
         sendResult.replaceChildren();
 
         const head = el('div', 'result-head');
         head.append(iconSpan(ok ? 'check' : 'alert', 'result-icon'));
-        head.append(el('span', null, ok ? 'Готово' : 'Не удалось отправить'));
+        head.append(el('span', null, ok ? 'Готово' : cancelled ? 'Отправка отменена' : 'Не удалось отправить'));
         sendResult.append(head);
-        sendResult.append(el('p', null, (data && data.message) || (ok ? 'Файл отправлен.' : 'Неизвестная ошибка.')));
+        sendResult.append(el('p', null, (data && data.message) || (ok ? 'Файл отправлен.' : cancelled ? 'Отправка отменена.' : 'Неизвестная ошибка.')));
+
+        if (cancelled || !data) {
+          sendResult.hidden = false;
+          return;
+        }
 
         if (ok) {
           const path = data.targetPath || data.destinationUnc;
@@ -1474,48 +2261,293 @@
             }
             sendResult.append(list);
           }
-        } else if (data && data.detail) {
-          sendResult.append(el('p', 'result-detail', 'Подробности: ' + data.detail));
+        } else {
+          if (data.needsCredentials) {
+            sendResult.append(el('p', null, 'Введите логин и пароль учётной записи того компьютера в полях выше — подключаться через Проводник не нужно.'));
+          }
+          if (data.detail) {
+            sendResult.append(el('p', 'result-detail', 'Подробности: ' + data.detail));
+          }
         }
 
         sendResult.hidden = false;
       }
 
-      async function send() {
+      function updateSmbPasswordState(smb) {
+        if (!smb) return;
+        const hasPassword = Boolean(smb.hasPassword);
+        smbPassword.placeholder = hasPassword
+          ? 'Пароль сохранён — введите новый, чтобы изменить'
+          : 'Пароль (если нужен)';
+      }
+
+      function applySmbSettings(smb) {
+        if (!smb) return;
+        updateSmbPasswordState(smb);
+        if (!state.smbLoaded) {
+          destInput.value = smb.destination || '';
+          smbUser.value = smb.username || '';
+          smbRemember.checked = smb.rememberPassword !== false;
+          state.smbLoaded = true;
+        }
+      }
+
+      let smbSaveTimer = null;
+      let smbPendingPassword = false;
+
+      async function saveSmbSettings(includePassword) {
+        try {
+          const data = await adminFetch('/api/admin/smb-settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              destination: destInput.value.trim() || null,
+              username: smbUser.value.trim() || null,
+              password: includePassword && smbPassword.value ? smbPassword.value : null,
+              rememberPassword: smbRemember.checked
+            })
+          });
+          if (data && data.smb) {
+            updateSmbPasswordState(data.smb);
+            if (includePassword && smbPassword.value && data.smb.hasPassword) {
+              smbPassword.value = '';
+            }
+          }
+        } catch (error) {
+          console.warn('Не удалось сохранить настройки SMB:', error);
+        }
+      }
+
+      function scheduleSmbSave(includePassword) {
+        if (includePassword) smbPendingPassword = true;
+        if (smbSaveTimer !== null) window.clearTimeout(smbSaveTimer);
+        smbSaveTimer = window.setTimeout(() => {
+          smbSaveTimer = null;
+          const withPassword = smbPendingPassword;
+          smbPendingPassword = false;
+          saveSmbSettings(withPassword);
+        }, 500);
+      }
+
+      let sendStartedAt = 0;
+
+      function updateSendProgress(progress) {
+        if (!progress) return;
+        sendProgress.hidden = false;
+
+        const bytes = Number(progress.bytesCopied) || 0;
+        const total = Number(progress.totalBytes) || 0;
+        const filesDone = Number(progress.filesCopied) || 0;
+        const totalFiles = Number(progress.totalFiles) || 0;
+        const skipped = Number(progress.filesSkipped) || 0;
+
+        const phaseNames = {
+          connecting: 'Подключение',
+          prepare: 'Подготовка',
+          copy: 'Копирование',
+          done: 'Готово'
+        };
+        const phaseName = phaseNames[progress.phase] || 'Отправка';
+        const detail = progress.message || '';
+        sendProgressTitle.textContent = detail ? phaseName + ' · ' + detail : phaseName;
+
+        if (total > 0) {
+          const percent = Math.max(0, Math.min(100, Math.floor((bytes / total) * 100)));
+          sendProgress.classList.remove('is-indeterminate');
+          sendProgressFill.style.width = percent + '%';
+          sendProgressPercent.textContent = percent + '%';
+        } else {
+          sendProgress.classList.add('is-indeterminate');
+          sendProgressFill.style.width = '';
+          sendProgressPercent.textContent = '';
+        }
+
+        const parts = [];
+        let amount = 'Передано ' + formatSize(bytes);
+        if (total > 0) amount += ' из ' + formatSize(total);
+        parts.push(amount);
+        if (totalFiles > 0) parts.push('Файлы: ' + filesDone + ' / ' + totalFiles);
+        if (skipped > 0) parts.push('Пропущено: ' + skipped);
+        if (sendStartedAt > 0) {
+          const seconds = (performance.now() - sendStartedAt) / 1000;
+          if (seconds > 0.2 && bytes > 0) {
+            parts.push(formatSize(Math.round(bytes / seconds)) + '/с');
+          }
+        }
+        sendProgressMeta.textContent = parts.join(' · ');
+
+        if (progress.phase === 'copy' && progress.currentFile) {
+          sendProgressFile.textContent = 'Текущий файл: ' + progress.currentFile;
+          sendProgressFile.hidden = false;
+        } else {
+          sendProgressFile.hidden = true;
+        }
+      }
+
+      function createSendId() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+          return window.crypto.randomUUID();
+        }
+        return 'send-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+      }
+
+      async function cancelSend() {
+        if (!state.sending || state.cancelling) return;
+        state.cancelling = true;
+        cancelSendBtn.disabled = true;
+        cancelSendBtn.textContent = 'Отменяю…';
+
+        const sendId = state.sendId;
+        const xhr = state.sendXhr;
+        try {
+          await adminFetch('/api/admin/send/cancel', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sendId })
+          });
+        } catch (error) {
+          console.warn('Не удалось запросить отмену отправки:', error);
+        }
+
+        // Если сервер не успел ответить (например, зависло подключение), разрываем запрос.
+        window.setTimeout(() => {
+          if (state.sending && state.sendXhr === xhr) {
+            try {
+              xhr.abort();
+            } catch (abortError) {
+              // Запрос уже завершён.
+            }
+          }
+        }, 4000);
+      }
+
+      function send() {
         if (state.sending || !state.target || state.selectedItemId === null) return;
         const target = state.target;
         const item = state.items.find((entry) => entry.id === state.selectedItemId);
         if (!item) return;
 
         state.sending = true;
+        state.cancelling = false;
+        state.sendId = createSendId();
         sendResult.hidden = true;
+        sendProgress.hidden = false;
+        sendProgress.classList.add('is-indeterminate');
+        sendProgressTitle.textContent = 'Подготовка…';
+        sendProgressPercent.textContent = '';
+        sendProgressFill.style.width = '';
+        sendProgressMeta.textContent = 'Передано ' + formatSize(0);
+        sendProgressFile.hidden = true;
+        cancelSendBtn.hidden = false;
+        cancelSendBtn.disabled = false;
+        cancelSendBtn.textContent = 'Отменить отправку';
+        sendStartedAt = performance.now();
         sendPanel.setAttribute('aria-busy', 'true');
         updateSendState();
 
-        try {
-          const data = await adminFetch('/api/admin/send', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              itemId: item.id,
-              host: target.ip,
-              destination: destInput.value.trim() || null
-            })
-          });
-          showResult(data, target, item.name);
-        } catch (error) {
-          console.error('Не удалось выполнить отправку:', error);
-          showResult({
-            ok: false,
-            message: error.status === 404
-              ? 'Панель доступна только на компьютере с сервером (localhost).'
-              : 'Не удалось выполнить отправку: ' + error.message
-          }, target, item.name);
-        } finally {
+        const xhr = new XMLHttpRequest();
+        state.sendXhr = xhr;
+        let processedLength = 0;
+        let pendingText = '';
+        let finalOutcome = null;
+
+        const processLine = (line) => {
+          const trimmed = line.trim();
+          if (!trimmed) return;
+          try {
+            const event = JSON.parse(trimmed);
+            if (event && event.type === 'progress') {
+              updateSendProgress(event.progress);
+            } else if (event && event.type === 'result') {
+              finalOutcome = event.outcome || null;
+            }
+          } catch (error) {
+            console.error('Некорректный ответ сервера при отправке:', error);
+          }
+        };
+
+        const processBuffer = (flush) => {
+          const text = xhr.responseText || '';
+          if (text.length > processedLength) {
+            pendingText += text.slice(processedLength);
+            processedLength = text.length;
+          }
+          let newline;
+          while ((newline = pendingText.indexOf('\n')) >= 0) {
+            processLine(pendingText.slice(0, newline));
+            pendingText = pendingText.slice(newline + 1);
+          }
+          if (flush && pendingText.trim()) {
+            processLine(pendingText);
+            pendingText = '';
+          }
+        };
+
+        const finishSend = (outcome, errorMessage, status) => {
+          processBuffer(true);
+          if (!outcome) {
+            outcome = finalOutcome;
+          }
+          if (!outcome) {
+            outcome = {
+              ok: false,
+              message: errorMessage || (status === 404
+                ? 'Панель доступна только на компьютере с сервером (localhost).'
+                : 'Не удалось выполнить отправку (HTTP ' + status + ').')
+            };
+          }
+
+          const wasCancelling = state.cancelling;
+          if (wasCancelling && !outcome.ok && !outcome.cancelled) {
+            outcome = { ...outcome, cancelled: true, message: 'Отправка отменена.' };
+          }
+
           state.sending = false;
+          state.cancelling = false;
+          state.sendXhr = null;
+          state.sendId = null;
           sendPanel.setAttribute('aria-busy', 'false');
+          sendProgress.hidden = true;
+          cancelSendBtn.hidden = true;
+          cancelSendBtn.disabled = false;
+          cancelSendBtn.textContent = 'Отменить отправку';
           updateSendState();
-        }
+          showResult(outcome, target, item.name);
+          if (outcome.ok && smbRemember.checked && smbPassword.value) {
+            smbPassword.value = '';
+          }
+          if (!outcome.ok && outcome.needsCredentials) {
+            focusCredentialField();
+          }
+          loadOverview(true);
+          if (outcome.ok && state.target && state.target.ip === target.ip) {
+            loadRemoteFiles(state.remoteLoaded ? state.remoteRelativePath : '');
+          }
+        };
+
+        xhr.open('POST', '/api/admin/send', true);
+        xhr.setRequestHeader('Content-Type', 'application/json');
+        xhr.setRequestHeader('Accept', 'application/x-ndjson');
+        xhr.setRequestHeader('X-FileShare-Admin', '1');
+        xhr.onprogress = () => processBuffer(false);
+        xhr.onload = () => finishSend(null, null, xhr.status);
+        xhr.onerror = () => finishSend(
+          state.cancelling
+            ? { ok: false, cancelled: true, message: 'Отправка отменена.' }
+            : { ok: false, message: 'Ошибка сети при отправке файла.' },
+          null,
+          0
+        );
+        xhr.onabort = () => finishSend({ ok: false, cancelled: true, message: 'Отправка отменена.' }, null, 0);
+        xhr.send(JSON.stringify({
+          itemId: item.id,
+          host: target.ip,
+          destination: destInput.value.trim() || null,
+          username: smbUser.value.trim() || null,
+          password: smbPassword.value || null,
+          rememberPassword: smbRemember.checked,
+          sendId: state.sendId
+        }));
       }
 
       let uploadActive = false;
@@ -1684,6 +2716,13 @@
             uploadDirPath.textContent = data.uploadDirectory;
             uploadDirPath.title = data.uploadDirectory;
           }
+          if (data.smb) {
+            applySmbSettings(data.smb);
+          }
+
+          state.uploadedFiles = Array.isArray(data.uploadedFiles) ? data.uploadedFiles : [];
+          state.uploadFolderExists = Boolean(data.uploadFolderExists);
+          renderUploadedFiles();
 
           state.items = Array.isArray(data.items) ? data.items : [];
           renderItems();
@@ -1749,9 +2788,30 @@
 
       scanBtn.addEventListener('click', scan);
       sendBtn.addEventListener('click', send);
+      cancelSendBtn.addEventListener('click', cancelSend);
       refreshAllBtn.addEventListener('click', refreshAll);
       shutdownBtn.addEventListener('click', shutdownServer);
-      destInput.addEventListener('input', () => { sendResult.hidden = true; });
+      deleteUploadFolderBtn.addEventListener('click', deleteUploadFolder);
+      browseSmbBtn.addEventListener('click', () => loadRemoteFiles(state.remoteLoaded ? state.remoteRelativePath : ''));
+      remoteUpBtn.addEventListener('click', () => loadRemoteFiles(remoteParentPath(state.remoteRelativePath)));
+      editorCancelBtn.addEventListener('click', closeRemoteEditor);
+      editorCloseBtn.addEventListener('click', closeRemoteEditor);
+      editorSaveBtn.addEventListener('click', saveRemoteEditor);
+      editorModal.addEventListener('click', (event) => {
+        if (event.target === editorModal) closeRemoteEditor();
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !editorModal.hidden) closeRemoteEditor();
+      });
+      destInput.addEventListener('input', () => { sendResult.hidden = true; scheduleSmbSave(false); });
+      destInput.addEventListener('change', () => {
+        scheduleSmbSave(false);
+        if (state.remoteLoaded) resetRemoteBrowser();
+      });
+      smbUser.addEventListener('input', () => scheduleSmbSave(false));
+      smbUser.addEventListener('change', () => scheduleSmbSave(false));
+      smbPassword.addEventListener('change', () => scheduleSmbSave(true));
+      smbRemember.addEventListener('change', () => scheduleSmbSave(false));
       itemsList.addEventListener('change', (event) => {
         const input = event.target;
         if (!(input instanceof HTMLInputElement) || input.name !== 'share-item') return;
@@ -1764,6 +2824,7 @@
         if (document.visibilityState === 'visible') loadOverview(true);
       });
 
+      resetRemoteBrowser();
       loadOverview(false);
       scan();
       pollTimer = window.setInterval(() => {

@@ -1,5 +1,9 @@
+using System.Buffers;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 
 namespace FileShareServer;
 
@@ -12,16 +16,46 @@ public sealed record SmbSendOutcome(
     int FilesCopied,
     long BytesCopied,
     IReadOnlyList<string> Skipped,
-    string? Detail);
+    string? Detail,
+    bool NeedsCredentials = false,
+    bool Cancelled = false);
+
+/// <summary>Текущее состояние отправки по SMB для отображения прогресса в панели.</summary>
+public sealed record SmbProgress(
+    string Phase,
+    string? Message,
+    long BytesCopied,
+    long TotalBytes,
+    int FilesCopied,
+    int TotalFiles,
+    int FilesSkipped,
+    string? CurrentFile);
+
+internal sealed record SmbConnectionTarget(string Unc, string? LocalPath);
+
+internal sealed record SmbConnectionOutcome(
+    bool Ok,
+    string Message,
+    string? Detail,
+    bool NeedsCredentials,
+    SmbConnectionTarget? Target)
+{
+    public static SmbConnectionOutcome Fail(string message, string? detail = null, bool needsCredentials = false) =>
+        new(false, message, detail, needsCredentials, null);
+}
 
 /// <summary>
 /// Копирует файл или папку на другой компьютер Windows через встроенный SMB-доступ.
-/// Устанавливать что-либо на получателе не нужно; используются права текущей учётной записи Windows.
+/// Может подключаться к сетевой папке с указанными логином и паролем через WNetAddConnection2,
+/// поэтому предварительно открывать её в Проводнике не требуется.
 /// </summary>
 public static class SmbSender
 {
     private const int BufferSize = 1024 * 1024;
     private const int SmbPort = 445;
+    private const int ResourceTypeDisk = 1;
+    private const int ConnectTemporary = 0x00000004;
+    private const int ErrorSessionCredentialConflict = 1219;
     private static readonly TimeSpan SmbProbeTimeout = TimeSpan.FromSeconds(2.5);
 
     private static readonly EnumerationOptions EnumerationOptions = new()
@@ -38,15 +72,26 @@ public static class SmbSender
         "defaultuser0", "systemprofile", "LocalService", "NetworkService",
     };
 
-    private sealed record Destination(string Unc, string? LocalPath);
+    private sealed record ConnectionResult(
+        bool Ok,
+        int ErrorCode,
+        string Message,
+        string? Detail,
+        bool NeedsCredentials);
 
     public static async Task<SmbSendOutcome> SendAsync(
         ShareItem item,
         IPAddress host,
         string? customDestination,
+        string? username,
+        string? password,
+        Action<SmbProgress>? onProgress,
         CancellationToken cancellationToken)
     {
+        var reporter = new ProgressReporter(onProgress);
         var hostText = host.ToString();
+
+        reporter.SetPhase("prepare", $"Проверяю «{item.Name}»…");
 
         if (item.IsDirectory)
         {
@@ -60,6 +105,7 @@ public static class SmbSender
             return Failure("Файл больше не существует на этом компьютере.");
         }
 
+        reporter.SetPhase("connecting", $"Проверяю доступность {hostText} по SMB…");
         if (!await IsSmbReachableAsync(host, cancellationToken))
         {
             return Failure(
@@ -67,20 +113,47 @@ public static class SmbSender
                 "Проверьте, что на нём включён общий доступ к файлам и порт разрешён в брандмауэре.");
         }
 
-        var destination = ResolveDestination(hostText, customDestination, cancellationToken, out var destinationError);
-        if (destination is null)
+        var connection = ResolveAndConnect(
+            host,
+            customDestination,
+            username,
+            password,
+            createDirectoryIfMissing: true,
+            onPhase: (phase, message) => reporter.SetPhase(phase, message ?? string.Empty),
+            cancellationToken);
+        if (!connection.Ok || connection.Target is null)
         {
-            return Failure(destinationError!);
+            return Failure(connection.Message, connection.Detail, connection.NeedsCredentials);
         }
 
+        var destination = connection.Target;
         var sourceName = item.IsDirectory ? ZipStreamer.GetArchiveName(item) : GetFileName(item);
 
         try
         {
             if (item.IsDirectory)
             {
+                reporter.SetPhase("prepare", $"Считаю файлы в папке «{sourceName}»…");
+                var (totalFiles, totalBytes) = MeasureDirectory(item.FullPath, cancellationToken);
+                reporter.SetTotals(totalBytes, totalFiles);
+                reporter.SetPhase("copy", $"Копирую папку «{sourceName}»…");
+
                 var destinationFolder = GetUniquePath(destination.Unc, sourceName, isDirectory: true);
-                var (files, bytes, skipped) = await CopyDirectoryAsync(item.FullPath, destinationFolder, cancellationToken);
+                int files;
+                long bytes;
+                List<string> skipped;
+                try
+                {
+                    (files, bytes, skipped) = await CopyDirectoryAsync(
+                        item.FullPath, destinationFolder, reporter, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Отмена пользователем: не оставляем на том ПК недокопированную папку.
+                    TryDeleteDirectory(destinationFolder);
+                    throw;
+                }
+
                 var message = $"Папка «{sourceName}» отправлена на {hostText}.";
                 if (skipped.Count > 0)
                 {
@@ -109,16 +182,29 @@ public static class SmbSender
                     return Failure($"Не удалось прочитать файл «{item.Name}»: {ex.Message}");
                 }
 
+                reporter.SetTotals(source.Length, 1);
+                reporter.SetPhase("copy", $"Копирую файл «{sourceName}»…");
+                reporter.SetCurrentFile(sourceName);
+
                 await using (source)
                 {
                     var destinationFile = GetUniquePath(destination.Unc, sourceName, isDirectory: false);
                     long bytes;
-                    await using (var target = OpenDestination(destinationFile))
+                    try
                     {
-                        await source.CopyToAsync(target, BufferSize, cancellationToken);
-                        bytes = target.Length;
+                        await using (var target = OpenDestination(destinationFile))
+                        {
+                            await CopyStreamAsync(source, target, reporter, cancellationToken);
+                            bytes = target.Length;
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        TryDeleteFile(destinationFile);
+                        throw;
                     }
 
+                    reporter.FileCompleted();
                     TrySetLastWriteTime(destinationFile, item.FullPath);
 
                     return new SmbSendOutcome(
@@ -142,57 +228,248 @@ public static class SmbSender
             return new SmbSendOutcome(
                 false,
                 $"Нет прав на запись в папку «{destination.Unc}». Нужны права администратора на компьютере {hostText} " +
-                "или общая папка с правом записи — укажите её вручную.",
-                destination.Unc, null, 0, 0, [], ex.Message);
+                "или общая папка с правом записи — укажите логин и пароль с нужными правами.",
+                destination.Unc, null, 0, reporter.BytesCopied, [], ex.Message, NeedsCredentials: true);
         }
         catch (Exception ex) when (ex is IOException or System.Security.SecurityException)
         {
             return new SmbSendOutcome(
                 false,
                 $"Не удалось скопировать на компьютер {hostText}: {ex.Message} Часть файлов могла успеть скопироваться.",
-                destination.Unc, null, 0, 0, [], ex.Message);
+                destination.Unc, null, 0, reporter.BytesCopied, [], ex.Message);
         }
     }
 
-    private static Destination? ResolveDestination(
-        string host,
-        string? customDestination,
-        CancellationToken cancellationToken,
+    private static bool TryParseCustomDestination(
+        string raw,
+        out string unc,
+        out string shareRoot,
         out string? error)
     {
+        unc = string.Empty;
+        shareRoot = string.Empty;
         error = null;
+
+        var trimmed = raw.Trim().Trim('"');
+        if (!trimmed.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            error = @"Укажите сетевую папку полностью, например \\ПК\Share.";
+            return false;
+        }
+
+        var segments = trimmed[2..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length < 2 || segments.Any(segment => segment is "." or ".."))
+        {
+            error = @"Укажите сетевую папку полностью, например \\ПК\Share.";
+            return false;
+        }
+
+        shareRoot = $@"\\{segments[0]}\{segments[1]}";
+        unc = $@"\\{string.Join('\\', segments)}";
+        return true;
+    }
+
+    private static ConnectionResult ConnectToShare(string shareRoot, string? username, string? password)
+    {
+        var resource = new NetResource
+        {
+            dwType = ResourceTypeDisk,
+            lpRemoteName = shareRoot,
+        };
+
+        var errorCode = WNetAddConnection2W(ref resource, password, username, ConnectTemporary);
+        if (errorCode == ErrorSessionCredentialConflict && !string.IsNullOrWhiteSpace(username))
+        {
+            // Пользователь мог ранее подключиться к этому ПК под другой учётной записью.
+            WNetCancelConnection2W(shareRoot, 0, true);
+            var serverRoot = GetServerRoot(shareRoot);
+            if (!string.Equals(serverRoot, shareRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                WNetCancelConnection2W(serverRoot, 0, true);
+            }
+
+            errorCode = WNetAddConnection2W(ref resource, password, username, ConnectTemporary);
+        }
+
+        if (errorCode == 0)
+        {
+            return new ConnectionResult(true, 0, string.Empty, null, false);
+        }
+
+        var systemMessage = new Win32Exception(errorCode).Message;
+        return new ConnectionResult(
+            false,
+            errorCode,
+            DescribeConnectionError(errorCode, shareRoot),
+            systemMessage,
+            IsCredentialError(errorCode));
+    }
+
+    private static string DescribeConnectionError(int code, string remoteName)
+    {
+        var system = new Win32Exception(code).Message;
+        return code switch
+        {
+            86 or 1326 => $"Не удалось войти на {remoteName}: неверный логин или пароль. Укажите логин и пароль учётной записи этого компьютера в блоке «Отправка по SMB».",
+            5 => $"Нет доступа к {remoteName}. Укажите логин и пароль учётной записи с правами записи на том компьютере.",
+            1219 => $"К {remoteName} уже есть подключение под другой учётной записью. Укажите другой логин или отключите старую сетевую папку в Проводнике.",
+            53 or 67 or 1203 => $"Сетевая папка {remoteName} не найдена. Проверьте имя компьютера и название общей папки.",
+            1327 or 1328 or 1329 or 1330 or 1331 or 1909 => $"Учётная запись не может войти на {remoteName}: {system}",
+            _ => $"Не удалось подключиться к {remoteName}: {system} (код {code}).",
+        };
+    }
+
+    private static bool IsCredentialError(int code) =>
+        code is 5 or 86 or 1219 or 1326 or 1327 or 1328 or 1329 or 1330 or 1331 or 1909 or 2202;
+
+    private static bool IsNameResolutionError(int code) => code is 53 or 67 or 1203;
+
+    private static string GetServerName(string unc)
+    {
+        var trimmed = unc.TrimStart('\\');
+        var slash = trimmed.IndexOf('\\');
+        return slash < 0 ? trimmed : trimmed[..slash];
+    }
+
+    private static string GetShareName(string shareRoot)
+    {
+        var parts = shareRoot.TrimStart('\\').Split('\\', 2, StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length > 1 ? parts[1] : shareRoot;
+    }
+
+    private static string RewriteServerName(string unc, string server)
+    {
+        var trimmed = unc.TrimStart('\\');
+        var slash = trimmed.IndexOf('\\');
+        return slash < 0 ? $@"\\{server}" : $@"\\{server}{trimmed[slash..]}";
+    }
+
+    private static string GetServerRoot(string shareRoot)
+    {
+        var trimmed = shareRoot.TrimStart('\\');
+        var slash = trimmed.IndexOf('\\');
+        return slash < 0 ? shareRoot : @"\\" + trimmed[..slash];
+    }
+
+    internal static SmbConnectionOutcome ResolveAndConnect(
+        IPAddress host,
+        string? customDestination,
+        string? username,
+        string? password,
+        bool createDirectoryIfMissing,
+        Action<string, string?>? onPhase,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var hostText = host.ToString();
+        var authUser = string.IsNullOrWhiteSpace(username) ? null : username.Trim();
+        var authPassword = authUser is null ? null : password ?? string.Empty;
 
         if (!string.IsNullOrWhiteSpace(customDestination))
         {
-            var segments = customDestination.Trim().TrimStart('\\').Split('\\', StringSplitOptions.RemoveEmptyEntries);
-            if (!customDestination.TrimStart().StartsWith(@"\\", StringComparison.Ordinal) || segments.Length < 2)
+            if (!TryParseCustomDestination(customDestination, out var unc, out var shareRoot, out var parseError))
             {
-                error = @"Укажите сетевую папку полностью, например \\ПК\Share.";
-                return null;
+                return SmbConnectionOutcome.Fail(parseError!);
             }
 
-            var unc = @"\\" + string.Join('\\', segments);
-            try
+            onPhase?.Invoke("connecting", $"Подключаюсь к {shareRoot}…");
+            var connection = ConnectToShare(shareRoot, authUser, authPassword);
+            if (!connection.Ok && IsNameResolutionError(connection.ErrorCode))
             {
-                if (!Directory.Exists(unc))
+                // Имя компьютера может не находиться в сети (NetBIOS/DNS), хотя выбранный
+                // в панели компьютер доступен по IP. Пробуем тот же ресурс по его адресу.
+                var destinationServer = GetServerName(shareRoot);
+                if (!string.Equals(destinationServer, hostText, StringComparison.OrdinalIgnoreCase) &&
+                    !IPAddress.TryParse(destinationServer, out _))
                 {
-                    Directory.CreateDirectory(unc);
+                    var ipShareRoot = $@"\\{hostText}\{GetShareName(shareRoot)}";
+                    onPhase?.Invoke("connecting", $"Подключаюсь к {ipShareRoot}…");
+                    var ipConnection = ConnectToShare(ipShareRoot, authUser, authPassword);
+                    if (ipConnection.Ok || ipConnection.ErrorCode != connection.ErrorCode)
+                    {
+                        connection = ipConnection;
+                        shareRoot = ipShareRoot;
+                        unc = RewriteServerName(unc, hostText);
+                    }
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or NotSupportedException)
+
+            if (!connection.Ok)
             {
-                error = $"Не удалось открыть или создать папку «{unc}»: {ex.Message}";
-                return null;
+                return SmbConnectionOutcome.Fail(connection.Message, connection.Detail, connection.NeedsCredentials);
             }
 
-            return new Destination(unc, DeriveLocalPath(unc));
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (createDirectoryIfMissing)
+            {
+                try
+                {
+                    if (!Directory.Exists(unc))
+                    {
+                        Directory.CreateDirectory(unc);
+                    }
+                }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
+                {
+                    return SmbConnectionOutcome.Fail(
+                        $"Нет доступа к сетевой папке «{unc}». Укажите логин и пароль учётной записи с правами записи на том ПК.",
+                        ex.Message,
+                        needsCredentials: true);
+                }
+                catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException)
+                {
+                    return SmbConnectionOutcome.Fail($"Не удалось открыть или создать папку «{unc}»: {ex.Message}", ex.Message);
+                }
+            }
+            else
+            {
+                try
+                {
+                    if (!Directory.Exists(unc))
+                    {
+                        return SmbConnectionOutcome.Fail($"Сетевая папка «{unc}» не найдена на компьютере {hostText}.");
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or NotSupportedException)
+                {
+                    return SmbConnectionOutcome.Fail($"Не удалось открыть сетевую папку «{unc}»: {ex.Message}", ex.Message);
+                }
+            }
+
+            return new SmbConnectionOutcome(
+                true,
+                string.Empty,
+                null,
+                false,
+                new SmbConnectionTarget(unc, DeriveLocalPath(unc)));
         }
 
+        ConnectionResult? autoConnection = null;
+        if (authUser is not null)
+        {
+            // Сначала устанавливаем сеанс с учётными данными пользователя, чтобы работали C$ и общие папки.
+            onPhase?.Invoke("connecting", $"Подключаюсь к \\\\{hostText}\\C$…");
+            autoConnection = ConnectToShare($@"\\{hostText}\C$", authUser, authPassword);
+        }
+
+        onPhase?.Invoke("prepare", $"Ищу папку для сохранения на {hostText}…");
         cancellationToken.ThrowIfCancellationRequested();
-        return FindAutoDestination(host, cancellationToken, out error);
+        var destination = FindAutoDestination(hostText, cancellationToken, out var destinationError);
+        if (destination is null)
+        {
+            if (autoConnection is { Ok: false } && autoConnection.NeedsCredentials)
+            {
+                return SmbConnectionOutcome.Fail(autoConnection.Message, autoConnection.Detail, needsCredentials: true);
+            }
+
+            return SmbConnectionOutcome.Fail(destinationError!, null, needsCredentials: true);
+        }
+
+        return new SmbConnectionOutcome(true, string.Empty, null, false, destination);
     }
 
-    private static Destination? FindAutoDestination(string host, CancellationToken cancellationToken, out string? error)
+    private static SmbConnectionTarget? FindAutoDestination(string host, CancellationToken cancellationToken, out string? error)
     {
         error = null;
 
@@ -230,7 +507,7 @@ public static class SmbSender
             cancellationToken.ThrowIfCancellationRequested();
             if (CanWrite(profile.Downloads, cancellationToken))
             {
-                return new Destination(profile.Downloads, $@"C:\Users\{profile.Name}\Downloads");
+                return new SmbConnectionTarget(profile.Downloads, $@"C:\Users\{profile.Name}\Downloads");
             }
         }
 
@@ -258,14 +535,60 @@ public static class SmbSender
 
             if (CanWrite(candidate.Unc, cancellationToken))
             {
-                return new Destination(candidate.Unc, candidate.Local);
+                return new SmbConnectionTarget(candidate.Unc, candidate.Local);
             }
         }
 
         error = $"Не удалось найти папку с правом записи на ПК {host}. " +
-                "Нужны права администратора на том ПК (для папки «Загрузки») или общая папка с правом записи — " +
-                $@"укажите её вручную, например \\{host}\Share.";
+                "Если на том ПК используется другая учётная запись, укажите её логин и пароль в блоке «Отправка по SMB». " +
+                $@"Либо укажите общую папку вручную, например \\{host}\Share.";
         return null;
+    }
+
+    private static (int Files, long Bytes) MeasureDirectory(string root, CancellationToken cancellationToken)
+    {
+        var files = 0;
+        long bytes = 0;
+        var pending = new Stack<DirectoryInfo>();
+        pending.Push(new DirectoryInfo(root));
+
+        while (pending.Count > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var directory = pending.Pop();
+
+            List<FileSystemInfo> children;
+            try
+            {
+                children = directory.EnumerateFileSystemInfos("*", EnumerationOptions).ToList();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                continue;
+            }
+
+            foreach (var child in children)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (child is DirectoryInfo subdirectory)
+                {
+                    pending.Push(subdirectory);
+                }
+                else if (child is FileInfo file)
+                {
+                    try
+                    {
+                        bytes += file.Length;
+                        files++;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                    }
+                }
+            }
+        }
+
+        return (files, bytes);
     }
 
     private static bool CanWrite(string directory, CancellationToken cancellationToken)
@@ -287,15 +610,7 @@ public static class SmbSender
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            try
-            {
-                File.Delete(probe);
-            }
-            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
-            {
-                // Временный файл мог не создаться.
-            }
-
+            TryDeleteFile(probe);
             return false;
         }
     }
@@ -333,6 +648,7 @@ public static class SmbSender
     private static async Task<(int Files, long Bytes, List<string> Skipped)> CopyDirectoryAsync(
         string sourceRoot,
         string destinationRoot,
+        ProgressReporter reporter,
         CancellationToken cancellationToken)
     {
         var skipped = new List<string>();
@@ -372,6 +688,9 @@ public static class SmbSender
                 }
                 else if (child is FileInfo file)
                 {
+                    var relativeName = GetRelativeName(sourceRoot, file.FullName);
+                    reporter.SetCurrentFile(relativeName);
+
                     FileStream source;
                     try
                     {
@@ -379,20 +698,30 @@ public static class SmbSender
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
                     {
-                        skipped.Add($"{GetRelativeName(sourceRoot, file.FullName)} — {ex.Message}");
+                        skipped.Add($"{relativeName} — {ex.Message}");
+                        reporter.FileSkipped();
                         continue;
                     }
 
                     var destinationFile = Path.Combine(destinationDirectory, file.Name);
-                    await using (source)
+                    try
                     {
-                        await using var target = OpenDestination(destinationFile);
-                        await source.CopyToAsync(target, BufferSize, cancellationToken);
-                        bytes += target.Length;
+                        await using (source)
+                        {
+                            await using var target = OpenDestination(destinationFile);
+                            await CopyStreamAsync(source, target, reporter, cancellationToken);
+                            bytes += target.Length;
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        TryDeleteFile(destinationFile);
+                        throw;
                     }
 
                     TrySetLastWriteTime(destinationFile, file.FullName);
                     files++;
+                    reporter.FileCompleted();
                 }
             }
 
@@ -403,6 +732,35 @@ public static class SmbSender
         }
 
         return (files, bytes, skipped);
+    }
+
+    private static async Task CopyStreamAsync(
+        FileStream source,
+        FileStream target,
+        ProgressReporter reporter,
+        CancellationToken cancellationToken)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
+        try
+        {
+            while (true)
+            {
+                var read = await source.ReadAsync(buffer.AsMemory(0, BufferSize), cancellationToken);
+                if (read <= 0)
+                {
+                    break;
+                }
+
+                await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                reporter.AddBytes(read);
+            }
+
+            await target.FlushAsync(cancellationToken);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     private static async Task<bool> IsSmbReachableAsync(IPAddress host, CancellationToken cancellationToken)
@@ -514,6 +872,156 @@ public static class SmbSender
         }
     }
 
-    private static SmbSendOutcome Failure(string message, string? detail = null) =>
-        new(false, message, null, null, 0, 0, [], detail);
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+        }
+    }
+
+    private static SmbSendOutcome Failure(string message, string? detail = null, bool needsCredentials = false) =>
+        new(false, message, null, null, 0, 0, [], detail, needsCredentials);
+
+    private sealed class ProgressReporter
+    {
+        private readonly Action<SmbProgress>? _sink;
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private long _lastEmitMs = -1000;
+        private string _phase = "prepare";
+        private string? _message;
+        private string? _currentFile;
+
+        public ProgressReporter(Action<SmbProgress>? sink)
+        {
+            _sink = sink;
+        }
+
+        public long BytesCopied { get; private set; }
+        public long TotalBytes { get; private set; }
+        public int FilesCopied { get; private set; }
+        public int TotalFiles { get; private set; }
+        public int FilesSkipped { get; private set; }
+
+        public void SetPhase(string phase, string? message)
+        {
+            _phase = phase;
+            _message = message;
+            Emit(force: true);
+        }
+
+        public void SetCurrentFile(string? file)
+        {
+            _currentFile = file;
+        }
+
+        public void SetTotals(long totalBytes, int totalFiles)
+        {
+            TotalBytes = Math.Max(0, totalBytes);
+            TotalFiles = Math.Max(0, totalFiles);
+            Emit(force: true);
+        }
+
+        public void AddBytes(int count)
+        {
+            var first = BytesCopied == 0;
+            BytesCopied += count;
+            if (BytesCopied > TotalBytes)
+            {
+                TotalBytes = BytesCopied;
+            }
+
+            Emit(force: first);
+        }
+
+        public void FileCompleted()
+        {
+            FilesCopied++;
+            Emit(force: true);
+        }
+
+        public void FileSkipped()
+        {
+            FilesSkipped++;
+            Emit(force: true);
+        }
+
+        private void Emit(bool force)
+        {
+            if (_sink is null)
+            {
+                return;
+            }
+
+            var now = _clock.ElapsedMilliseconds;
+            if (!force && now - _lastEmitMs < 120)
+            {
+                return;
+            }
+
+            _lastEmitMs = now;
+            try
+            {
+                _sink(new SmbProgress(
+                    _phase,
+                    _message,
+                    BytesCopied,
+                    TotalBytes,
+                    FilesCopied,
+                    TotalFiles,
+                    FilesSkipped,
+                    _currentFile));
+            }
+            catch
+            {
+                // Ошибка подписчика прогресса не должна прерывать копирование.
+            }
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct NetResource
+    {
+        public int dwScope;
+        public int dwType;
+        public int dwDisplayType;
+        public int dwUsage;
+        public string? lpLocalName;
+        public string? lpRemoteName;
+        public string? lpComment;
+        public string? lpProvider;
+    }
+
+    [DllImport("mpr.dll", EntryPoint = "WNetAddConnection2W", CharSet = CharSet.Unicode)]
+    private static extern int WNetAddConnection2W(
+        ref NetResource lpNetResource,
+        string? lpPassword,
+        string? lpUsername,
+        int dwFlags);
+
+    [DllImport("mpr.dll", EntryPoint = "WNetCancelConnection2W", CharSet = CharSet.Unicode)]
+    private static extern int WNetCancelConnection2W(
+        string lpName,
+        int dwFlags,
+        [MarshalAs(UnmanagedType.Bool)] bool fForce);
 }
