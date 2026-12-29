@@ -1221,7 +1221,7 @@
             </div>
             <div class="dropzone-text">
               <strong>Перетащите файлы или папки сюда</strong>
-              <span>или нажмите «Загрузить файл» либо «Загрузить папку»</span>
+              <span>или нажмите «Загрузить файл», «Загрузить папку» либо «Загрузить папку (ZIP)»</span>
             </div>
             <div class="dropzone-actions">
               <button type="button" class="upload-pick-btn" id="chooseUploadBtn">
@@ -1238,9 +1238,17 @@
                 </svg>
                 <span>Загрузить папку</span>
               </button>
+              <button type="button" class="upload-pick-btn is-secondary" id="chooseFolderZipBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3.5" y="4.5" width="17" height="5" rx="1.5"/>
+                  <path d="M5 9.5v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/>
+                  <path d="M10 13h4"/>
+                </svg>
+                <span>Загрузить папку (ZIP)</span>
+              </button>
             </div>
           </div>
-          <p class="field-hint">Файлы сохраняются в папку приёма <code id="uploadDirPath">…</code> как есть, а папки сразу упаковываются в ZIP-архив. Всё сразу появляется в списке ниже: архив можно скачать по ссылке для получателей или отправить на другой ПК по SMB. Ранее открытые папки и пути добавляются при запуске сервера или в окне <code>--window</code>.</p>
+          <p class="field-hint">Файлы сохраняются в папку приёма <code id="uploadDirPath">…</code> как есть, а папки можно загрузить как обычные папки с сохранением структуры или сразу упакованными в ZIP-архив. Всё сразу появляется в списке ниже: папку или архив можно скачать по ссылке для получателей или отправить на другой ПК по SMB. Ранее открытые папки и пути добавляются при запуске сервера или в окне <code>--window</code>.</p>
           <ul class="upload-list" id="uploadList" aria-live="polite" hidden></ul>
 
           <div class="subhead">
@@ -1467,6 +1475,7 @@
       const folderInput = document.getElementById('folderInput');
       const chooseUploadBtn = document.getElementById('chooseUploadBtn');
       const chooseFolderBtn = document.getElementById('chooseFolderBtn');
+      const chooseFolderZipBtn = document.getElementById('chooseFolderZipBtn');
       const uploadList = document.getElementById('uploadList');
       const shutdownBtn = document.getElementById('shutdownBtn');
       const cancelSendBtn = document.getElementById('cancelSendBtn');
@@ -3008,7 +3017,7 @@
         return { item, status, fill };
       }
 
-      function enqueueUploadFiles(rawList) {
+      function enqueueUploadFiles(rawList, mode = 'folder') {
         const normalized = [];
         for (const raw of Array.from(rawList || [])) {
           const file = raw && raw.file ? raw.file : raw;
@@ -3045,15 +3054,18 @@
 
         for (const group of folders.values()) {
           const totalSize = group.files.reduce((sum, item) => sum + (item.file.size || 0), 0);
-          const archiveName = /\.zip$/i.test(group.folderName) ? group.folderName : group.folderName + '.zip';
           const countLabel = group.files.length + ' ' + pluralize(group.files.length, 'файл', 'файла', 'файлов');
-          const row = createUploadRow(archiveName, 'В очереди · ' + countLabel + ' · ' + formatSize(totalSize));
+          const asArchive = mode === 'archive';
+          const archiveName = /\.zip$/i.test(group.folderName) ? group.folderName : group.folderName + '.zip';
+          const rowName = asArchive ? archiveName : group.folderName;
+          const row = createUploadRow(rowName, 'В очереди · ' + countLabel + ' · ' + formatSize(totalSize));
           uploadList.append(row.item);
           uploadQueue.push({
             kind: 'folder',
+            mode: asArchive ? 'archive' : 'folder',
             folderName: group.folderName,
             archiveName,
-            sessionId: makeUploadSessionId(),
+            sessionId: asArchive ? makeUploadSessionId() : null,
             files: group.files,
             totalSize,
             ...row
@@ -3074,7 +3086,11 @@
         uploadActive = true;
         state.uploading = true;
         if (next.kind === 'folder') {
-          uploadAdminFolder(next);
+          if (next.mode === 'archive') {
+            uploadAdminFolder(next);
+          } else {
+            uploadAdminFolderPlain(next);
+          }
         } else {
           uploadAdminFile(next);
         }
@@ -3267,6 +3283,97 @@
         })();
       }
 
+      function uploadAdminFolderPlain(task) {
+        const { folderName, files, totalSize, item, status, fill } = task;
+        let uploadedBytes = 0;
+        let uploadedFiles = 0;
+
+        const setProgress = (inFlightLoaded) => {
+          if (totalSize <= 0) {
+            status.textContent = 'Загрузка папки…';
+            return;
+          }
+          const current = Math.min(totalSize, uploadedBytes + Math.max(0, inFlightLoaded));
+          const percent = Math.max(0, Math.min(100, Math.round((current / totalSize) * 100)));
+          fill.style.width = percent + '%';
+          status.textContent = 'Загрузка папки… ' + percent + '%';
+        };
+
+        const finish = (stateName, text) => {
+          item.classList.add(stateName === 'done' ? 'is-done' : 'is-error');
+          status.textContent = text;
+          if (stateName === 'done') {
+            fill.style.width = '100%';
+          }
+          uploadActive = false;
+          if (stateName === 'done' || uploadedFiles > 0) {
+            loadOverview(true);
+          }
+          pumpUploadQueue();
+        };
+
+        const uploadPlainFile = (entry) => new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', '/api/admin/upload', true);
+          xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+          xhr.setRequestHeader('X-FileShare-Admin', '1');
+          xhr.setRequestHeader('X-File-Path', encodeURIComponent(entry.path));
+          xhr.setRequestHeader('X-File-Name', encodeURIComponent(entry.file.name || 'file'));
+
+          xhr.upload.addEventListener('progress', (event) => {
+            if (event.lengthComputable) {
+              setProgress(event.loaded);
+            }
+          });
+
+          xhr.addEventListener('load', () => {
+            let data = null;
+            try {
+              data = JSON.parse(xhr.responseText);
+            } catch (error) {
+              data = null;
+            }
+
+            if (xhr.status >= 200 && xhr.status < 300 && data && data.ok) {
+              if (data.shared === false) {
+                reject(new Error('Сохранён, но не добавлен: ' + (data.error || 'неизвестная ошибка')));
+                return;
+              }
+              uploadedBytes += entry.file.size || 0;
+              uploadedFiles++;
+              setProgress(0);
+              resolve();
+              return;
+            }
+
+            const message = data && typeof data.error === 'string' && data.error
+              ? data.error
+              : 'Ошибка сервера (HTTP ' + xhr.status + ')';
+            reject(new Error(message));
+          });
+          xhr.addEventListener('error', () => reject(new Error('Ошибка сети')));
+          xhr.addEventListener('abort', () => reject(new Error('Отправка отменена')));
+          xhr.send(entry.file);
+        });
+
+        (async () => {
+          item.classList.add('is-uploading');
+          status.textContent = totalSize > 0 ? 'Загрузка папки… 0%' : 'Загрузка папки…';
+          fill.style.width = '0%';
+          try {
+            for (const entry of files) {
+              await uploadPlainFile(entry);
+            }
+
+            const countLabel = files.length + ' ' + pluralize(files.length, 'файл', 'файла', 'файлов');
+            finish('done', 'Готово · папка «' + folderName + '» · ' + countLabel + ' · ' + formatSize(totalSize));
+          } catch (error) {
+            const message = error && error.message ? error.message : 'неизвестная ошибка';
+            finish('error', 'Ошибка: ' + message);
+          }
+        })();
+      }
+
       function walkDroppedEntry(entry, parentPath, output) {
         return new Promise((resolve) => {
           if (!entry) {
@@ -3349,7 +3456,10 @@
         fileInput.click();
       }
 
-      function openFolderUploadPicker() {
+      let pendingFolderMode = 'folder';
+
+      function openFolderUploadPicker(mode) {
+        pendingFolderMode = mode === 'archive' ? 'archive' : 'folder';
         folderInput.click();
       }
 
@@ -3366,16 +3476,22 @@
 
       chooseFolderBtn.addEventListener('click', (event) => {
         event.stopPropagation();
-        openFolderUploadPicker();
+        openFolderUploadPicker('folder');
+      });
+
+      chooseFolderZipBtn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        openFolderUploadPicker('archive');
       });
 
       fileInput.addEventListener('change', () => {
-        enqueueUploadFiles(fileInput.files);
+        enqueueUploadFiles(fileInput.files, 'file');
         fileInput.value = '';
       });
 
       folderInput.addEventListener('change', () => {
-        enqueueUploadFiles(folderInput.files);
+        enqueueUploadFiles(folderInput.files, pendingFolderMode);
+        pendingFolderMode = 'folder';
         folderInput.value = '';
       });
 
@@ -3399,7 +3515,7 @@
         dropzone.classList.remove('is-dragover');
         if (event.dataTransfer) {
           collectDroppedEntries(event.dataTransfer).then((entries) => {
-            enqueueUploadFiles(entries);
+            enqueueUploadFiles(entries, 'folder');
           });
         }
       });
