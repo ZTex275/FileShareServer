@@ -116,6 +116,60 @@ public sealed class ShareServer : IAsyncDisposable
             return Results.Json(new ServerInfo(Environment.MachineName, items));
         });
 
+        app.MapGet("/api/folder/{id:int}", (int id, HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            var item = _catalog.Find(id);
+            if (item is null || !item.IsDirectory || !Directory.Exists(item.FullPath))
+            {
+                return ServerHelpers.ShareNotFound();
+            }
+
+            try
+            {
+                return Results.Json(FolderListing.Build(item, context.RequestAborted));
+            }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+            {
+                return Results.Empty;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return Results.Json(
+                    new { error = $"Не удалось прочитать папку: {ex.Message}" },
+                    statusCode: StatusCodes.Status500InternalServerError);
+            }
+        });
+
+        app.MapGet("/download/{id:int}/file", (int id, HttpContext context) =>
+        {
+            var item = _catalog.Find(id);
+            if (item is null || !item.IsDirectory || !Directory.Exists(item.FullPath))
+            {
+                return ServerHelpers.ShareNotFound();
+            }
+
+            var relativePath = context.Request.Query["path"].ToString();
+            if (!FolderListing.TryResolveFile(item.FullPath, relativePath, out var filePath))
+            {
+                return ServerHelpers.ShareNotFound();
+            }
+
+            var fileName = Path.GetFileName(filePath);
+            var contentType = _contentTypeProvider.TryGetContentType(fileName, out var mapped)
+                ? mapped
+                : "application/octet-stream";
+            var lastModified = new DateTimeOffset(File.GetLastWriteTimeUtc(filePath));
+            context.Response.Headers.CacheControl = "no-store";
+
+            return Results.File(
+                filePath,
+                contentType,
+                fileDownloadName: fileName,
+                enableRangeProcessing: true,
+                lastModified: lastModified);
+        });
+
         app.MapGet("/download/{id:int}", async (int id, HttpContext context) =>
         {
             var item = _catalog.Find(id);
